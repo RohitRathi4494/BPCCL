@@ -6,11 +6,15 @@
  * clear, actionable error instead of letting the SDK construct a client against
  * `undefined` (which fails later with an opaque message).
  *
- * NEXT_PUBLIC_* vars are inlined into the browser bundle at build time, so this
- * check works in both server and client code.
+ * IMPORTANT: callers must pass the value via a STATIC `process.env.THE_NAME`
+ * read, not a dynamic `process.env[name]` lookup. Next.js only inlines
+ * `NEXT_PUBLIC_*` vars into the browser bundle when they are referenced by
+ * their literal name; a dynamic index is left as `undefined` client-side, which
+ * would make this guard throw on every Realtime page in production. `name` here
+ * is used only for the error message.
  */
-export function requireEnv(name: string): string {
-  const v = process.env[name];
+export function requireEnv(name: string, value: string | undefined): string {
+  const v = value;
   if (!v || !v.trim()) {
     throw new Error(
       `[config] Missing required environment variable ${name}. ` +
