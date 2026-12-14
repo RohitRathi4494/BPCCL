@@ -8,15 +8,25 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: [
-    /*
-     * Match all request paths except:
-     * - _next/static (static files)
-     * - _next/image (image optimization files)
-     * - favicon.ico
-     * - image assets
-     * Add public routes here later if they should skip session refresh.
-     */
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
-  ],
+  /*
+   * Scope the session refresh to ONLY the auth-gated areas. Running it on every
+   * public request (home, /register, /franchises, /fixtures, /sponsors,
+   * /ballpark, /shop, /api/*, /auction/display, /auction/ticker, assets) was
+   * pure waste — anonymous visitors have no session to refresh — and was the
+   * bulk of the middleware CPU bill on Vercel.
+   *
+   * The prefixes below cover every route that reads or writes a Supabase auth
+   * session, so no gated page loses functionality:
+   *   - /admin/:path*     — admin login + every (protected) admin page/action
+   *   - /franchise/:path* — franchise login, dashboard, AND the password-reset
+   *                         flow: /franchise/forgot-password,
+   *                         /franchise/reset-password (the PKCE code→session
+   *                         callback), /franchise/update-password
+   *   - /pools/:path*     — /pools/edit is the admin pool editor (auth-gated);
+   *                         /pools is its public display but shares the prefix
+   *
+   * `:path*` matches zero-or-more segments, so each prefix also matches its own
+   * bare path (e.g. "/admin" as well as "/admin/registrations").
+   */
+  matcher: ["/admin/:path*", "/franchise/:path*", "/pools/:path*"],
 };
