@@ -11,6 +11,11 @@ export const metadata: Metadata = {
   description: `Partner with ${site.name} ${site.season} — Title, Co-title, Associate and Ground Partner opportunities.`,
 };
 
+// ISR: the sponsor line-up changes rarely and is managed in Supabase (no admin
+// UI write path), so a long window is appropriate. The enquiry form POSTs via a
+// server action, which is unaffected by the page being statically rendered.
+export const revalidate = 3600;
+
 export default async function SponsorsPage() {
   const [grouped, settings] = await Promise.all([
     getSponsorsByTier(),

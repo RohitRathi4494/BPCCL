@@ -13,6 +13,12 @@ export const metadata: Metadata = {
   description: `Meet the franchises of ${site.name} ${site.season} — the teams battling it out at ${site.venue.full}.`,
 };
 
+// ISR: squads/owners are published post-auction and change rarely afterwards.
+// Admin squad edits (squads/actions.ts) and registration category changes
+// already call revalidatePath("/franchises"), so edits show promptly; this
+// window is the safety net.
+export const revalidate = 300;
+
 const GOLD = "#f4b324";
 
 /** Merge a DB franchise with its curated presentation metadata. */

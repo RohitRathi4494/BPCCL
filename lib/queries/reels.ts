@@ -7,7 +7,7 @@
  * caps the publicly rendered rail at 12 (the admin also enforces this cap, but
  * a second guard here keeps the rail bounded no matter what is in the table).
  */
-import { createClient } from "@/lib/supabase/server";
+import { createPublicClient } from "@/lib/supabase/public";
 import { publicObjectUrl } from "@/lib/storage";
 import { youtubePoster } from "@/lib/ground/youtube";
 import type { Reel } from "@/lib/types";
@@ -44,7 +44,7 @@ function toCard(r: Reel): ReelCard {
 
 /** Visible reels, by display_order then newest, capped at MAX_PUBLIC_REELS. */
 export async function getVisibleReels(): Promise<ReelCard[]> {
-  const supabase = await createClient();
+  const supabase = createPublicClient();
   const { data, error } = await supabase
     .from("reels")
     .select("*")

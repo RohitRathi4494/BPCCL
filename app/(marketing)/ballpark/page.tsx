@@ -22,7 +22,10 @@ import { whatsappLink, telLink, mapsEmbedSrc } from "@/lib/ground/contact";
 import { leagueConfig } from "@/lib/league.config";
 import { site } from "@/lib/site";
 
-export const dynamic = "force-dynamic";
+// ISR: venue content (ground media/facts/clients/reels + settings) changes
+// rarely and the admin Venue & Showcase actions call revalidatePath("/ballpark")
+// on every edit, so a long window is safe.
+export const revalidate = 3600;
 
 const DEFAULT_TAGLINE = "Where international cricketers train. Now it's your turn.";
 const BOOK_MESSAGE = "Hi, I'd like to enquire about booking BallPark.";

@@ -11,7 +11,12 @@ import { MIN_AGE, DEFAULT_REGISTRATION_FEE, DEFAULT_UPI_ID, DEFAULT_UPI_QR_URL }
 import { site } from "@/lib/site";
 import { leagueConfig } from "@/lib/league.config";
 
-export const dynamic = "force-dynamic";
+// ISR with a short window: the fee/UPI details, closing date and the
+// open/closed state all come from league_settings via the cookie-free public
+// client. `registration_open` is toggled directly in Supabase (there is no
+// admin action to hook revalidatePath into), so a 60s window keeps the public
+// open/closed state fresh without per-request rendering.
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "Player Registration",

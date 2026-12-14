@@ -50,6 +50,10 @@ export async function updateFranchise(
     return { error: "Could not save the franchise. Please try again." };
   }
   revalidatePath("/admin/franchises");
+  // The name/short code is shown on the public squads page and the fixtures
+  // schedule + points table, both now statically rendered (ISR) — refresh them.
+  revalidatePath("/franchises");
+  revalidatePath("/fixtures");
   return { ok: true };
 }
 

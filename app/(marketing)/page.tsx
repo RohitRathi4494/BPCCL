@@ -6,7 +6,7 @@ import {
   LinkedInIcon,
   WhatsAppIcon,
 } from "@/components/site/social-icons";
-import { createClient } from "@/lib/supabase/server";
+import { createPublicClient } from "@/lib/supabase/public";
 import { getLeagueSettings } from "@/lib/queries/settings";
 import { getSponsors } from "@/lib/queries/sponsors";
 import { getPublicFranchises } from "@/lib/queries/franchises";
@@ -36,7 +36,12 @@ import {
 import { site } from "@/lib/site";
 import { leagueConfig } from "@/lib/league.config";
 
-export const dynamic = "force-dynamic";
+// ISR: statically render the home page and refresh it every 5 minutes. All data
+// here is read through the cookie-free public client (createPublicClient), so
+// the route is no longer forced dynamic. Admin edits to home content (ground
+// media/facts/clients/faqs, reels) call revalidatePath("/") for instant refresh;
+// settings/fees/dates edited directly in Supabase propagate within this window.
+export const revalidate = 300;
 
 function fmtDateTime(iso: string | null): { day: string; time: string } | null {
   if (!iso) return null;
@@ -75,7 +80,7 @@ export default async function HomePage() {
   // Approved-player count (public view). Shown only when it's a meaningful
   // number. TODO: a dedicated public "registered" count RPC if the raw
   // registration total should be shown instead of approved players.
-  const supabase = await createClient();
+  const supabase = createPublicClient();
   const { count: approvedCount } = await supabase
     .from("players_public")
     .select("id", { count: "exact", head: true });

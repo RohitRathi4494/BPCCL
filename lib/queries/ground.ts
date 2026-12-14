@@ -6,7 +6,7 @@
  * RLS already restricts anon/authenticated reads to visible rows; these queries
  * add the public ordering (featured first, then display_order).
  */
-import { createClient } from "@/lib/supabase/server";
+import { createPublicClient } from "@/lib/supabase/public";
 import { publicObjectUrl } from "@/lib/storage";
 import { youtubePoster } from "@/lib/ground/youtube";
 import type { Client, Faq, GroundFact, GroundMedia } from "@/lib/types";
@@ -46,7 +46,7 @@ function orderMedia(a: GroundMedia, b: GroundMedia): number {
 }
 
 async function fetchMedia(kind: "photo" | "video"): Promise<GroundMedia[]> {
-  const supabase = await createClient();
+  const supabase = createPublicClient();
   const { data, error } = await supabase
     .from("ground_media")
     .select("*")
@@ -106,7 +106,7 @@ export async function getGroundVideos(
 
 /** Visible ground facts (icon + value + label chips), ordered. */
 export async function getGroundFacts(): Promise<GroundFact[]> {
-  const supabase = await createClient();
+  const supabase = createPublicClient();
   const { data, error } = await supabase
     .from("ground_facts")
     .select("*")
@@ -121,7 +121,7 @@ export async function getGroundFacts(): Promise<GroundFact[]> {
 
 /** Visible client logos, ordered. */
 export async function getClients(): Promise<ClientLogo[]> {
-  const supabase = await createClient();
+  const supabase = createPublicClient();
   const { data, error } = await supabase
     .from("clients")
     .select("*")
@@ -141,7 +141,7 @@ export async function getClients(): Promise<ClientLogo[]> {
 
 /** Visible FAQs, ordered (token substitution happens in the view layer). */
 export async function getVisibleFaqs(): Promise<Faq[]> {
-  const supabase = await createClient();
+  const supabase = createPublicClient();
   const { data, error } = await supabase
     .from("faqs")
     .select("*")

@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { createPublicClient } from "@/lib/supabase/public";
 import type { LeagueSettings } from "@/lib/types";
 
 /**
@@ -6,7 +6,7 @@ import type { LeagueSettings } from "@/lib/types";
  * row hasn't been seeded yet, so callers can fall back gracefully.
  */
 export async function getLeagueSettings(): Promise<LeagueSettings | null> {
-  const supabase = await createClient();
+  const supabase = createPublicClient();
   const { data, error } = await supabase
     .from("league_settings")
     .select("*")

@@ -24,6 +24,11 @@ export const metadata: Metadata = {
   description: `The full ${site.name} ${site.season} schedule and points table — every match, group, venue and result at ${site.venue.full}.`,
 };
 
+// ISR: the schedule + points table change when the admin edits fixtures, and
+// fixtures/actions.ts already calls revalidatePath("/fixtures") on every
+// create/update/delete, so results appear promptly; this is the safety net.
+export const revalidate = 300;
+
 function logoFor(shortCode: string | null): string | null {
   if (!shortCode) return null;
   return FRANCHISE_META[shortCode.toUpperCase()]?.logo ?? null;

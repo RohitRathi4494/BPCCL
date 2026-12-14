@@ -1,12 +1,12 @@
 import { SiteHeader } from "@/components/site/site-header";
 import { SiteFooter } from "@/components/site/site-footer";
 import { getLeagueSettings } from "@/lib/queries/settings";
-import { createClient } from "@/lib/supabase/server";
+import { createPublicClient } from "@/lib/supabase/public";
 
 /** Fixtures become public once the auction is complete. */
 async function auctionCompleted(): Promise<boolean> {
   try {
-    const supabase = await createClient();
+    const supabase = createPublicClient();
     const { data } = await supabase
       .from("auction_state")
       .select("status")
