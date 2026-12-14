@@ -46,6 +46,11 @@ export function GET(req: NextRequest) {
     headers: {
       "Content-Type": "text/calendar; charset=utf-8",
       "Content-Disposition": `attachment; filename="${title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.ics"`,
+      // The response is a pure function of the title/date query params
+      // (DTSTAMP is fixed at epoch), so it's safe to cache for a day. This keeps
+      // the home page's "add to calendar" links from invoking a function on
+      // every click / crawler hit.
+      "Cache-Control": "public, max-age=86400",
     },
   });
 }
