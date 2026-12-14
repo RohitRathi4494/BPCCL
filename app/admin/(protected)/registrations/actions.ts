@@ -9,8 +9,13 @@ import { STAT_FIELDS, type StatKey } from "@/lib/registration";
 import { sendEmail } from "@/lib/email/send";
 import { approvalEmail, rejectionEmail } from "@/lib/email/templates";
 import { sendRegistrationEvent } from "@/lib/whatsapp-notify";
-import { getPrivateViewUrl, deletePrivateObject } from "@/lib/storage";
+import {
+  getPrivateViewUrl,
+  deletePrivateObject,
+  uploadPublicPhoto,
+} from "@/lib/storage";
 import { isValidDocKind } from "@/lib/storage/docs";
+import { PHOTO_MIME_TYPES } from "@/lib/registration";
 
 export type ReviewState = { error?: string };
 export type EditStatsState = { error?: string; saved?: boolean };
@@ -22,6 +27,17 @@ export type AutoAssignState = { error?: string; assigned?: number };
 export type AadhaarVerifyState = { error?: string; saved?: boolean };
 export type PaymentVerifyState = { error?: string; saved?: boolean };
 export type ViewDocState = { url?: string; isPdf?: boolean; error?: string };
+export type PhotoUpdateState = { url?: string; error?: string };
+export type PhotoMessageState = { error?: string; saved?: boolean };
+
+// Client compresses to ~100–150 KB before sending; this is a generous safety cap
+// so an uncompressed full-res image can never slip through to storage.
+const PHOTO_UPLOAD_MAX_BYTES = 1_200_000; // ~1.2 MB
+const PHOTO_EXT_BY_TYPE: Record<string, string> = {
+  "image/webp": "webp",
+  "image/jpeg": "jpg",
+  "image/png": "png",
+};
 
 /** Resolve the signed-in admin, or an error string. Needed for operations that
  *  reach OUTSIDE Supabase RLS (presigned R2 URLs, R2 deletes). */
@@ -631,5 +647,105 @@ export async function setPaymentVerified(
 
   revalidatePath("/admin/registrations");
   revalidatePath(`/admin/registrations/${playerId}`);
+  return { saved: true };
+}
+
+/**
+ * Replace a registered player's photo. The admin picks a new image on the review
+ * page; the browser compresses it to a small WebP/JPEG (same pipeline as the
+ * public registration form) and POSTs the blob here. We store it via the public
+ * storage abstraction (R2, or Supabase fallback) and overwrite `players.photo_url`.
+ *
+ * Single-arg action (called directly after client-side compression, not via a
+ * form submit). Admin-only. We intentionally do NOT delete the previous photo
+ * object: `photo_url` is a full public URL (R2 or Supabase) with no stored key,
+ * and an orphaned ~120 KB image is harmless — safer than reverse-mapping URLs.
+ */
+export async function updatePlayerPhoto(
+  formData: FormData,
+): Promise<PhotoUpdateState> {
+  const playerId = String(formData.get("player_id") ?? "");
+  if (!UUID_RE.test(playerId)) return { error: "Missing or invalid player." };
+
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) {
+    return { error: "No image was provided." };
+  }
+  if (!PHOTO_MIME_TYPES.includes(file.type)) {
+    return { error: "Use a JPG, PNG or WebP image." };
+  }
+  if (file.size > PHOTO_UPLOAD_MAX_BYTES) {
+    return { error: "Image is too large — please try a different photo." };
+  }
+
+  const admin = await ensureAdmin();
+  if (!admin.ok) return { error: admin.error };
+
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const ext = PHOTO_EXT_BY_TYPE[file.type] ?? "jpg";
+
+  let url: string;
+  try {
+    ({ url } = await uploadPublicPhoto({ bytes, contentType: file.type, ext }));
+  } catch (e) {
+    console.error("updatePlayerPhoto upload:", e);
+    return { error: "Upload failed — please try again." };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("players")
+    .update({ photo_url: url })
+    .eq("id", playerId);
+  if (error) {
+    console.error("updatePlayerPhoto:", error.message);
+    return { error: "Could not save the new photo. Please try again." };
+  }
+
+  revalidatePath("/admin/registrations");
+  revalidatePath(`/admin/registrations/${playerId}`);
+  // Photo changes flow through to the public squad pages once approved.
+  revalidatePath("/admin/squads");
+  revalidatePath("/franchises");
+  return { url };
+}
+
+/**
+ * Save the league-owner-editable "request a clear photo" WhatsApp message. Stored
+ * on the single league_settings row; `{{name}}` is substituted with the player's
+ * first name when the admin opens the WhatsApp chat. Admin-only.
+ */
+export async function savePhotoRequestMessage(
+  _prev: PhotoMessageState,
+  formData: FormData,
+): Promise<PhotoMessageState> {
+  const message = String(formData.get("message") ?? "").trim();
+  if (!message) return { error: "Enter a message to save." };
+  if (message.length > 1000) {
+    return { error: "Message is too long (max 1000 characters)." };
+  }
+
+  const admin = await ensureAdmin();
+  if (!admin.ok) return { error: admin.error };
+
+  const supabase = await createClient();
+  const { data: existing } = await supabase
+    .from("league_settings")
+    .select("id")
+    .limit(1)
+    .maybeSingle();
+  if (!existing) return { error: "League settings row is missing." };
+
+  const { error } = await supabase
+    .from("league_settings")
+    .update({ photo_request_message: message })
+    .eq("id", existing.id);
+  if (error) {
+    console.error("savePhotoRequestMessage:", error.message);
+    return { error: "Could not save the message. Please try again." };
+  }
+
+  // The template is read on every review page, so refresh the whole admin tree.
+  revalidatePath("/admin/registrations", "layout");
   return { saved: true };
 }

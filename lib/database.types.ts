@@ -391,6 +391,7 @@ export type Database = {
           senior_age: number
           legends_also_trained: string[] | null
           removal_contact_email: string | null
+          photo_request_message: string | null
         }
         Insert: {
           auction_day_at?: string | null
@@ -444,6 +445,7 @@ export type Database = {
           senior_age?: number
           legends_also_trained?: string[] | null
           removal_contact_email?: string | null
+          photo_request_message?: string | null
         }
         Update: {
           auction_day_at?: string | null
@@ -497,6 +499,7 @@ export type Database = {
           senior_age?: number
           legends_also_trained?: string[] | null
           removal_contact_email?: string | null
+          photo_request_message?: string | null
         }
         Relationships: []
       }

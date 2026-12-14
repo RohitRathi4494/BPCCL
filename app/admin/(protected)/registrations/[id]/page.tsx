@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import Image from "next/image";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ExternalLink, User } from "lucide-react";
+import { ArrowLeft, ExternalLink } from "lucide-react";
 import { getPlayer } from "@/lib/queries/players";
 import { computeCategory } from "@/lib/categorization";
 import { STAT_FIELDS } from "@/lib/registration";
+import { normalisePhone } from "@/lib/whatsapp";
 import { getLeagueSettings, settingsCategories } from "@/lib/queries/settings";
 import { RegistrationStatus as StatusBadge } from "@/components/admin/registration-status";
 import { ReviewForm } from "@/components/admin/review-form";
+import { EditPhotoForm } from "@/components/admin/edit-photo-form";
+import { PhotoRequest } from "@/components/admin/photo-request";
 import { AadhaarVerification } from "@/components/admin/aadhaar-verification";
 import { PaymentVerification } from "@/components/admin/payment-verification";
 import { EditStatsForm } from "@/components/admin/edit-stats-form";
@@ -63,6 +65,8 @@ export default async function ReviewPlayerPage({
 
   const categories = settingsCategories(settings);
   const suggestedCategory = computeCategory(player);
+  // WhatsApp-format number for the "request a clear photo" click-to-chat link.
+  const waPhone = normalisePhone(player.phone ?? "");
 
   return (
     <div className="flex flex-col gap-6">
@@ -77,19 +81,11 @@ export default async function ReviewPlayerPage({
         {/* Left: profile */}
         <div className="lg:col-span-2 flex flex-col gap-6">
           <div className="flex items-start gap-5 rounded-lg border border-border bg-card p-6">
-            <div className="relative grid size-24 shrink-0 place-items-center overflow-hidden rounded-md border border-border bg-background">
-              {player.photo_url ? (
-                <Image
-                  src={player.photo_url}
-                  alt={player.full_name}
-                  fill
-                  sizes="96px"
-                  className="object-cover"
-                />
-              ) : (
-                <User className="size-8 text-muted-foreground/50" />
-              )}
-            </div>
+            <EditPhotoForm
+              playerId={player.id}
+              photoUrl={player.photo_url}
+              name={player.full_name}
+            />
             <div className="flex flex-col gap-2">
               <h1 className="font-heading text-2xl font-bold tracking-tight text-foreground uppercase">
                 {player.full_name}
@@ -279,6 +275,13 @@ export default async function ReviewPlayerPage({
               </div>
             )}
           </div>
+
+          {/* Nudge a player whose photo isn't clear to send a better one. */}
+          <PhotoRequest
+            playerName={player.full_name}
+            waPhone={waPhone}
+            initialMessage={settings?.photo_request_message ?? null}
+          />
 
           {/* Danger zone — permanently remove this registration. */}
           <div className="rounded-lg border border-[var(--closed)]/30 bg-[var(--closed)]/5 p-6">
