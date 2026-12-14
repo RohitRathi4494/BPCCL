@@ -1,9 +1,11 @@
 "use client";
 
 import {
+  useCallback,
   useEffect,
   useMemo,
   useOptimistic,
+  useRef,
   useState,
   useTransition,
 } from "react";
@@ -249,9 +251,9 @@ function CategoryTally({
 export function FranchiseDashboard({
   franchise,
   pool,
-  soldIds,
+  soldIds: initialSoldIds,
   wishlist,
-  squad,
+  squad: initialSquad,
 }: {
   franchise: Franchise;
   pool: PoolPlayer[];
@@ -259,6 +261,17 @@ export function FranchiseDashboard({
   wishlist: WishlistEntry[];
   squad: SquadEntry[];
 }) {
+  // Live auction data (sold players, this franchise's squad, its purse) is kept
+  // in client state and refetched directly from Supabase on realtime events —
+  // see the effect below. The server still renders the first paint via props;
+  // these seed the state. The player `pool` and `wishlist` are NOT touched by a
+  // sale (only squad_members/franchises change), so they stay as props.
+  const [soldIds, setSoldIds] = useState(initialSoldIds);
+  const [squad, setSquad] = useState(initialSquad);
+  const [purse, setPurse] = useState({
+    total: franchise.purse_total,
+    remaining: franchise.purse_remaining,
+  });
   const [tab, setTab] = useState<Tab>("pool");
   const [query, setQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
@@ -268,6 +281,12 @@ export function FranchiseDashboard({
   const [squadCategory, setSquadCategory] = useState(""); // "" = all
   const router = useRouter();
   const [, startTransition] = useTransition();
+  // One browser Supabase client for the lifetime of the component (realtime
+  // subscription + the live refetch below both use it).
+  const supabaseRef = useRef(createClient());
+  // Monotonic token so a slow refetch that resolves after a newer one can't
+  // overwrite the fresher data (mirrors use-auction.ts).
+  const seqRef = useRef(0);
 
   // Optimistic wishlist: reflect add/remove/save instantly, then reconcile with
   // the server in the background. Without this, every click waited on the server
@@ -301,19 +320,101 @@ export function FranchiseDashboard({
   );
   const soldSet = useMemo(() => new Set(soldIds), [soldIds]);
 
-  // Live: refresh server data whenever ANY player is sold/locked (squad_members
-  // changes), so sold players drop out of the pool and this franchise's squad
-  // updates in real time. Also watch THIS franchise's own row so the wallet
-  // reflects purse changes that don't touch squad_members — e.g. a top-up or a
-  // player release (both only update the franchises table).
+  // Live refetch: pull ONLY the data a sale changes — sold player ids (all
+  // franchises), this franchise's squad (+ contacts), and its purse — directly
+  // from Supabase in the browser. This replaces a router.refresh() that
+  // re-ran the whole server page: on every sale that fired SSR for EVERY
+  // signed-in owner (and twice per sale, since squad_members AND franchises both
+  // change). The data shown is identical to what getSquad/getSoldPlayerIds
+  // produced server-side — squad rows are joined to the same `pool` prop here.
+  const refetchLive = useCallback(async () => {
+    const seq = ++seqRef.current;
+    const supabase = supabaseRef.current;
+    try {
+      const [soldR, mineR, contactsR, franchiseR] = await Promise.all([
+        supabase.from("squad_members").select("player_id"),
+        supabase
+          .from("squad_members")
+          .select("player_id, price, acquisition_type, display_as_owner")
+          .eq("franchise_id", franchise.id)
+          .order("created_at", { ascending: false }),
+        supabase.rpc("my_squad_contacts"),
+        supabase
+          .from("franchises")
+          .select("purse_total, purse_remaining")
+          .eq("id", franchise.id)
+          .maybeSingle(),
+      ]);
+      // Drop this result if a newer refetch has started since (rapid sales fire
+      // overlapping refetches); keep the last good data on any failure.
+      if (seq !== seqRef.current) return;
+
+      if (!soldR.error && soldR.data) {
+        setSoldIds(soldR.data.map((s) => s.player_id));
+      }
+      if (!mineR.error && mineR.data) {
+        const phoneById = new Map<string, string | null>();
+        for (const c of contactsR.data ?? []) phoneById.set(c.player_id, c.phone);
+        const byId = new Map(
+          pool.filter((p) => p.id).map((p) => [p.id as string, p]),
+        );
+        setSquad(
+          mineR.data.map((s) => ({
+            player_id: s.player_id,
+            sold_price: s.price,
+            acquisition_type: s.acquisition_type,
+            display_as_owner: s.display_as_owner ?? false,
+            phone: phoneById.get(s.player_id) ?? null,
+            player: byId.get(s.player_id) ?? null,
+          })),
+        );
+      }
+      if (!franchiseR.error && franchiseR.data) {
+        setPurse({
+          total: franchiseR.data.purse_total,
+          remaining: franchiseR.data.purse_remaining,
+        });
+      }
+    } catch (err) {
+      console.error("franchise live refetch:", err);
+    }
+  }, [franchise.id, pool]);
+
+  // Subscribe to squad_members (any franchise) + this franchise's own row.
+  // Events are coalesced: the two changes from a single sale collapse into ONE
+  // debounced refetch. While the tab is hidden we skip refetching and remember
+  // that something changed, then catch up with a single refetch when it becomes
+  // visible again.
   useEffect(() => {
-    const supabase = createClient();
+    const supabase = supabaseRef.current;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let pendingWhileHidden = false;
+
+    const schedule = () => {
+      if (typeof document !== "undefined" && document.hidden) {
+        pendingWhileHidden = true;
+        return;
+      }
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => void refetchLive(), 200);
+    };
+
+    const onVisibility = () => {
+      if (!document.hidden && pendingWhileHidden) {
+        pendingWhileHidden = false;
+        void refetchLive();
+      }
+    };
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVisibility);
+    }
+
     const channel = supabase
       .channel("franchise-live")
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "squad_members" },
-        () => router.refresh(),
+        schedule,
       )
       .on(
         "postgres_changes",
@@ -323,13 +424,18 @@ export function FranchiseDashboard({
           table: "franchises",
           filter: `id=eq.${franchise.id}`,
         },
-        () => router.refresh(),
+        schedule,
       )
       .subscribe();
+
     return () => {
-      supabase.removeChannel(channel);
+      if (timer) clearTimeout(timer);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibility);
+      }
+      void supabase.removeChannel(channel);
     };
-  }, [router, franchise.id]);
+  }, [refetchLive, franchise.id]);
 
   // Available (unsold) players — sold players drop out of the biddable pool.
   const availablePool = useMemo(
@@ -442,7 +548,7 @@ export function FranchiseDashboard({
     <div className="flex flex-col gap-6">
       {/* Summary tiles */}
       <div className="grid gap-3 sm:grid-cols-3">
-        <Tile icon={Wallet} label="Purse Remaining" value={`₹${inr(franchise.purse_remaining)}`} sub={`of ₹${inr(franchise.purse_total)}`} />
+        <Tile icon={Wallet} label="Purse Remaining" value={`₹${inr(purse.remaining)}`} sub={`of ₹${inr(purse.total)}`} />
         <Tile icon={Users} label="Squad" value={String(squad.length)} sub={`₹${inr(spent)} spent`} />
         <Tile icon={Heart} label="Wishlist" value={String(localWishlist.length)} sub="players shortlisted" />
       </div>
