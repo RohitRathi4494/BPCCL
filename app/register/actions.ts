@@ -23,6 +23,7 @@ import { confirmationEmail } from "@/lib/email/templates";
 import { sendRegistrationEvent } from "@/lib/whatsapp-notify";
 import { logRegistration, coarseUserAgent } from "@/lib/registration-log";
 import { headers } from "next/headers";
+import { after } from "next/server";
 
 export type RegistrationState = {
   status: "idle" | "success" | "error" | "duplicate";
@@ -362,21 +363,28 @@ export async function submitRegistration(
     context: { ua },
   });
 
-  // Fire the confirmation email — never let an email failure break registration.
-  try {
-    const { subject, html } = confirmationEmail(full_name, registrationCode);
-    await sendEmail({ to: email, subject, html });
-  } catch (e) {
-    console.error("confirmation email:", e);
-  }
+  // Confirmation email + WhatsApp (Pabbly) both run AFTER the response is sent,
+  // via next/server after(). An SMTP handshake plus a Pabbly webhook can each
+  // take several seconds; running them inline made the player wait on the whole
+  // chain before seeing their registration ID. after() lets us return the
+  // success state immediately while STILL awaiting both inside the callback
+  // (not fire-and-forget) so every failure is caught and logged. The DB row is
+  // already committed above, so these are pure post-commit notifications.
+  after(async () => {
+    try {
+      const { subject, html } = confirmationEmail(full_name, registrationCode);
+      await sendEmail({ to: email, subject, html });
+    } catch (e) {
+      console.error("confirmation email:", e);
+    }
 
-  // Fire the WhatsApp "entry received" event via Pabbly — best effort, never
-  // block registration. Looks up the just-inserted player's id by its unique
-  // registration code so the send can be de-duplicated + logged.
-  await sendRegistrationEvent("registration_received", {
-    registrationCode,
-    phone,
-    name: full_name,
+    // Looks up the just-inserted player's id by its unique registration code so
+    // the send can be de-duplicated + logged. Already best-effort (never throws).
+    await sendRegistrationEvent("registration_received", {
+      registrationCode,
+      phone,
+      name: full_name,
+    });
   });
 
   return {

@@ -78,13 +78,25 @@ const asText = (v: unknown) =>
 
 type AnyClient = SupabaseClient;
 
+// Only the columns the Registrations sheet actually writes — avoids pulling
+// every players column (incl. large/unused free-text + doc keys) over the wire.
+const PLAYER_EXPORT_COLUMNS =
+  "registration_code, full_name, status, assigned_category, preferred_category, " +
+  "age, dob, phone, email, roles, batting_style, bowling_style, matches_played, " +
+  "runs_scored, batting_average, batting_strike_rate, wickets_taken, economy, " +
+  "bowling_strike_rate, cricheroes_url, linkedin_url, jersey_number, jersey_name, " +
+  "tshirt_size, lower_size, sleeve_type, locality, company, work_email, " +
+  "previous_team, achievements, medical_injury, professional_cricket_history, " +
+  "medical_history, registration_fee_agreed, submitted_at, reviewed_at, " +
+  "rejection_reason";
+
 async function fetchPlayers(supabase: AnyClient) {
   const { data, error } = await supabase
     .from("players")
-    .select("*")
+    .select(PLAYER_EXPORT_COLUMNS)
     .order("submitted_at", { ascending: false });
   if (error) throw new Error(error.message);
-  return data ?? [];
+  return (data ?? []) as unknown as Record<string, unknown>[];
 }
 
 type FranchiseRow = {
@@ -263,12 +275,13 @@ async function addRegistrationsSheet(wb: ExcelJS.Workbook, supabase: AnyClient) 
   );
 }
 
-async function addFranchisesSheet(wb: ExcelJS.Workbook, supabase: AnyClient) {
-  const [franchises, squad, ownerEmails] = await Promise.all([
-    fetchFranchises(supabase),
-    fetchSquadMembers(supabase),
-    fetchOwnerEmails(supabase),
-  ]);
+async function addFranchisesSheet(
+  wb: ExcelJS.Workbook,
+  supabase: AnyClient,
+  squad: SquadMemberRow[],
+  franchises: FranchiseRow[],
+) {
+  const ownerEmails = await fetchOwnerEmails(supabase);
 
   // Aggregate squad counts per franchise short_code (join gives us the label).
   const counts = new Map<
@@ -378,8 +391,7 @@ const SQUAD_COLUMNS: ColumnDef[] = [
   { header: "Locked/Sold At", key: "locked_at", width: 22 },
 ];
 
-async function addAuctionSetupSheet(wb: ExcelJS.Workbook, supabase: AnyClient) {
-  const members = await fetchSquadMembers(supabase);
+function addAuctionSetupSheet(wb: ExcelJS.Workbook, members: SquadMemberRow[]) {
   const setup = members.filter(
     (m) =>
       m.acquisition_type === "owner" ||
@@ -389,8 +401,10 @@ async function addAuctionSetupSheet(wb: ExcelJS.Workbook, supabase: AnyClient) {
   addSheet(wb, "Auction Setup", SQUAD_COLUMNS, squadRows(setup));
 }
 
-async function addAuctionResultsSheet(wb: ExcelJS.Workbook, supabase: AnyClient) {
-  const members = await fetchSquadMembers(supabase);
+function addAuctionResultsSheet(
+  wb: ExcelJS.Workbook,
+  members: SquadMemberRow[],
+) {
   // Auction Results carries the jersey/kit details (for kit ordering) on top of
   // the shared squad columns; Auction Setup keeps the leaner column set.
   const columns = [...SQUAD_COLUMNS, ...JERSEY_COLUMNS];
@@ -403,11 +417,11 @@ async function addAuctionResultsSheet(wb: ExcelJS.Workbook, supabase: AnyClient)
  * acquisition type. Ordered by team (franchise order) then player name, and
  * numbered 1..N across the whole sheet.
  */
-async function addSquadListSheet(wb: ExcelJS.Workbook, supabase: AnyClient) {
-  const [members, franchises] = await Promise.all([
-    fetchSquadMembers(supabase),
-    fetchFranchises(supabase),
-  ]);
+function addSquadListSheet(
+  wb: ExcelJS.Workbook,
+  members: SquadMemberRow[],
+  franchises: FranchiseRow[],
+) {
   const order = new Map(franchises.map((f, i) => [f.name, i]));
   const sorted = [...members].sort((a, b) => {
     const ai = order.get(a.franchises?.name ?? "") ?? 999;
@@ -777,20 +791,36 @@ export async function buildExport(
   const wb = new ExcelJS.Workbook();
   wb.creator = `${WB_CREATOR} Admin`;
 
+  // Prefetch the datasets shared across sheets ONCE. Previously "all" pulled
+  // squad_members 4× (franchises/auction-setup/auction-results/squad-list) and
+  // franchises 2×; now each is fetched at most once per export.
+  const needsSquad =
+    dataset === "franchises" ||
+    dataset === "auction-setup" ||
+    dataset === "auction-results" ||
+    dataset === "squad-list" ||
+    dataset === "all";
+  const needsFranchises =
+    dataset === "franchises" || dataset === "squad-list" || dataset === "all";
+  const [squadMembers, franchises] = await Promise.all([
+    needsSquad ? fetchSquadMembers(supabase) : Promise.resolve([]),
+    needsFranchises ? fetchFranchises(supabase) : Promise.resolve([]),
+  ]);
+
   if (dataset === "registrations" || dataset === "all") {
     await addRegistrationsSheet(wb, supabase);
   }
   if (dataset === "franchises" || dataset === "all") {
-    await addFranchisesSheet(wb, supabase);
+    await addFranchisesSheet(wb, supabase, squadMembers, franchises);
   }
   if (dataset === "auction-setup" || dataset === "all") {
-    await addAuctionSetupSheet(wb, supabase);
+    addAuctionSetupSheet(wb, squadMembers);
   }
   if (dataset === "auction-results" || dataset === "all") {
-    await addAuctionResultsSheet(wb, supabase);
+    addAuctionResultsSheet(wb, squadMembers);
   }
   if (dataset === "squad-list" || dataset === "all") {
-    await addSquadListSheet(wb, supabase);
+    addSquadListSheet(wb, squadMembers, franchises);
   }
   // Wishlists are a standalone export (a combined sheet + one per franchise) and
   // are deliberately NOT folded into "all" to keep the full workbook compact.
