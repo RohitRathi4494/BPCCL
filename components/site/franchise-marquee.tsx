@@ -60,7 +60,7 @@ export function FranchiseMarquee({
           </span>
         )}
       </div>
-      <span className="text-center font-heading text-sm font-bold tracking-wide text-foreground/90 uppercase transition-colors group-hover/chip:text-[var(--team)]">
+      <span className="text-center font-heading text-sm font-bold tracking-wide whitespace-normal break-words leading-tight text-foreground/90 uppercase transition-colors group-hover/chip:text-[var(--team)]">
         {item.name}
       </span>
     </Link>
