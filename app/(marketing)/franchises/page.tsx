@@ -205,11 +205,12 @@ export default async function FranchisesPage() {
         <div className="mx-auto flex max-w-6xl flex-col items-start gap-6 px-5 py-12 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="font-heading text-2xl font-bold tracking-tight text-foreground uppercase sm:text-3xl">
-              The squads are locked in
+              The line-up is set
             </h2>
             <p className="mt-2 max-w-xl text-muted-foreground">
-              The auction is complete. Next up: the season at {site.venue.full}.
-              Want your brand on it?
+              Meet the franchises. Every squad gets built at the live auction,
+              then it all plays out at {site.venue.full}. Want your brand on the
+              season?
             </p>
           </div>
           <Link
