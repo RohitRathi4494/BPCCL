@@ -22,6 +22,7 @@ import { CountdownChip } from "@/components/site/countdown-chip";
 import { Accordion } from "@/components/site/accordion";
 import { StatCounter } from "@/components/site/stat-counter";
 import { FoundersSection } from "@/components/site/founders-section";
+import { FranchiseMarquee } from "@/components/site/franchise-marquee";
 import {
   Eyebrow,
   DisplayWordmark,
@@ -212,6 +213,11 @@ export default async function HomePage() {
                 <RollButton href="/register" variant="gold">
                   {open ? "Register Now" : "View Teams"}
                 </RollButton>
+                {franchises.length > 0 && (
+                  <RollButton href="/franchises" variant="outline-dark">
+                    Meet our Franchises
+                  </RollButton>
+                )}
                 {open && nextDate && (
                   <CountdownChip target={nextDate.iso} label="Closes in" />
                 )}
@@ -461,37 +467,35 @@ export default async function HomePage() {
       </section>
       )}
 
-      {/* ===== TEAMS — hidden until real franchises are stored (flip to show) ===== */}
-      {false && (
-      <section id="teams" className="scroll-mt-24 bg-cream-100">
-        <div className="mx-auto max-w-6xl px-5 py-14 sm:py-20">
-          <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
-            <div>
-              <Eyebrow variant="script" className="text-gold-600">
-                The franchises
-              </Eyebrow>
-              <h2 className="editorial-heading mt-5 text-4xl text-navy-900 sm:text-5xl">
-                {teamCount} franchises. One trophy.
-              </h2>
+      {/* ========================= TEAMS ========================= */}
+      {franchises.length > 0 && (
+        <section
+          id="teams"
+          className="theme-navy scroll-mt-24 border-y border-white/10 bg-navy-950 py-14 text-white sm:py-20"
+        >
+          <div className="mx-auto max-w-6xl px-5">
+            <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
+              <div>
+                <Eyebrow variant="script" className="text-gold-400">
+                  The franchises
+                </Eyebrow>
+                <h2 className="editorial-heading mt-5 text-4xl text-white sm:text-5xl">
+                  {teamCount} franchises. One trophy.
+                </h2>
+              </div>
+              <Link
+                href="/franchises"
+                className="inline-flex items-center gap-1.5 text-sm font-medium text-white/80 hover:text-gold-400"
+              >
+                View all teams <ArrowUpRight className="size-4" />
+              </Link>
             </div>
-            <Link
-              href="/franchises"
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-navy-700 hover:text-gold-600"
-            >
-              View all teams <ArrowUpRight className="size-4" />
-            </Link>
           </div>
 
-          <div className="mt-12 grid gap-4 md:grid-cols-3">
-            <TeamRevealCard featured />
-            <div className="grid gap-4 sm:grid-cols-2 md:col-span-2">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <TeamRevealCard key={i} />
-              ))}
-            </div>
+          <div className="mt-12">
+            <FranchiseMarquee franchises={franchises} />
           </div>
-        </div>
-      </section>
+        </section>
       )}
 
       {/* ========================= SPONSORS ========================= */}
@@ -577,31 +581,5 @@ export default async function HomePage() {
       </section>
       )}
     </>
-  );
-}
-
-/** Placeholder franchise card shown until real crests are added. */
-function TeamRevealCard({ featured = false }: { featured?: boolean }) {
-  return (
-    <div
-      className={`group relative flex items-end overflow-hidden rounded-2xl border border-navy-900/10 bg-navy-950 ${
-        featured ? "min-h-[20rem] md:row-span-2" : "min-h-[9.5rem]"
-      }`}
-    >
-      <div className="absolute inset-0 grid place-items-center opacity-20">
-        <BallGlyph className="text-6xl text-gold-400" />
-      </div>
-      <GlassCaption className="m-3 flex-1">
-        <div className="flex items-center justify-between">
-          <div>
-            <span className="eyebrow text-white/60">Franchise</span>
-            <p className="font-display text-lg font-semibold">Team reveal soon</p>
-          </div>
-          <span className="grid size-8 place-items-center rounded-full border border-white/25 text-gold-400">
-            <ArrowUpRight className="size-4" />
-          </span>
-        </div>
-      </GlassCaption>
-    </div>
   );
 }

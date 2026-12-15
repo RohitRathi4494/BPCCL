@@ -30,13 +30,11 @@ type NavItem = { label: string; href: string };
  *  appears once the auction has completed (passed in via `showFixtures`). */
 const BASE_NAV: NavItem[] = [
   { label: "Home", href: "/" },
+  { label: "Franchises", href: "/franchises" },
   { label: "Venue", href: "/ballpark" },
   // "Sponsors" is hidden for now — restore once the sponsor line-up is ready to
   // show publicly.
   // { label: "Sponsors", href: "/sponsors" },
-  // "Franchises" is hidden until squad data is available — restore once the
-  // auction has run and teams are published.
-  // { label: "Franchises", href: "/franchises" },
 ];
 
 /** "BPCCL" wordmark. */

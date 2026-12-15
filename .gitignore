@@ -57,3 +57,6 @@ next-env.d.ts
 
 # Source franchise logo uploads (optimized copies committed under public/franchises)
 /FRANCHISE LOGOS/
+
+# Source master franchise artwork (optimized copies live in public/franchises/)
+teams/
