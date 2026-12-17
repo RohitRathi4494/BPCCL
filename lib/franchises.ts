@@ -47,7 +47,7 @@ export const FRANCHISE_META: Record<string, FranchiseMeta> = {
     tagline: "",
     accent: "#3bb54a",
   },
-  GMR: {
+  MMR: {
     logo: "/franchises/manchester-miglani-realtors.webp",
     region: "Manchester",
     tagline: "",
