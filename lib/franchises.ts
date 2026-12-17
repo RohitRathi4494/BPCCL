@@ -48,8 +48,8 @@ export const FRANCHISE_META: Record<string, FranchiseMeta> = {
     accent: "#3bb54a",
   },
   GMR: {
-    logo: "/franchises/goa-miglani-realtors.webp",
-    region: "Goa",
+    logo: "/franchises/manchester-miglani-realtors.webp",
+    region: "Manchester",
     tagline: "",
     accent: "#f28c00",
   },

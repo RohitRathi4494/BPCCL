@@ -29,7 +29,7 @@ cross join (values
   ('Cali Kings',           'CK',  '/franchises/cali-kings.webp'),
   ('Delhi Falcons',        'DF',  '/franchises/delhi-falcons.webp'),
   ('Dubai Renewtronics',   'DR',  '/franchises/dubai-renewtronics.webp'),
-  ('Goa Miglani Realtors', 'GMR', '/franchises/goa-miglani-realtors.webp'),
+  ('Manchester Miglani Realtors', 'GMR', '/franchises/manchester-miglani-realtors.webp'),
   ('Gurgaon Dark Knights', 'GDK', '/franchises/gurgaon-dark-knights.webp'),
   ('Monaco Aces',          'MA',  '/franchises/monaco-aces.webp'),
   ('Mumbai Spartans',      'MS',  '/franchises/mumbai-spartans.webp'),
