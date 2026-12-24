@@ -14,28 +14,24 @@ const SLATE = "#a9b3c9"; // muted text
 const CRIMSON = "#d62839"; // rejection accent (ball red)
 const PAGE_BG = "#f4f0e6"; // outer page background (cream)
 
-// Light beige-red + gold variant — matches the auction "SOLD" card while staying
-// soft and warm (used by soldEmail only). Light panel → dark text.
-const BEIGE = "#f6ece0"; // warm beige panel background
-const BEIGE_SOFT = "#efe1d0"; // insets / callouts on beige
-const BEIGE_TEXT = "#3a1a16"; // dark warm body text on beige
-const BEIGE_HEAD = "#7a1620"; // deep red headings / emphasis
-const BEIGE_MUTED = "#9c8372"; // muted brown text
-const BEIGE_GOLD = "#9a7619"; // deeper gold for text/rules on a light ground
-const BEIGE_BORDER = "#e4d2bb"; // soft tan panel border
+// Deep red + gold variant — matches the auction "SOLD" card (used by soldEmail
+// only). Dark maroon panel → cream text.
+const RED = "#4a0e13"; // deep maroon panel background
+const RED_SOFT = "#5f141b"; // insets / callouts on red
+const RED_MUTED = "#e6c7a3"; // muted text on red (warm tan)
 
-type ShellTheme = "navy" | "beige";
+type ShellTheme = "navy" | "red";
 function palette(theme: ShellTheme) {
-  return theme === "beige"
+  return theme === "red"
     ? {
-        bg: BEIGE,
-        soft: BEIGE_SOFT,
-        border: BEIGE_BORDER,
-        text: BEIGE_TEXT,
-        heading: BEIGE_HEAD,
-        muted: BEIGE_MUTED,
-        rule: BEIGE_GOLD,
-        line: "rgba(0,0,0,0.07)", // header/footer hairlines on light
+        bg: RED,
+        soft: RED_SOFT,
+        border: "rgba(212,175,55,0.45)",
+        text: CREAM,
+        heading: CREAM,
+        muted: RED_MUTED,
+        rule: GOLD,
+        line: "rgba(255,255,255,0.08)",
       }
     : {
         bg: NAVY,
@@ -256,22 +252,22 @@ export function soldEmail(
       `${card}
        <p style="margin:0 0 14px;">Hi ${escapeHtml(fullName)},</p>
        <p style="margin:0 0 14px;">Congratulations &mdash; you've just been
-       <strong style="color:${BEIGE_HEAD};">sold in the ${site.name} ${site.season} auction</strong>!</p>
+       <strong style="color:${GOLD};">sold in the ${site.name} ${site.season} auction</strong>!</p>
        ${
          teamName
-           ? `<div style="margin:0 0 18px;padding:14px 18px;background:${BEIGE_SOFT};border-left:3px solid ${BEIGE_GOLD};border-radius:6px;">
-                <span style="color:${BEIGE_MUTED};font-size:12px;letter-spacing:1px;text-transform:uppercase;">Your franchise</span><br/>
-                <strong style="color:${BEIGE_HEAD};font-size:18px;">${escapeHtml(teamName)}</strong>
+           ? `<div style="margin:0 0 18px;padding:14px 18px;background:${RED_SOFT};border-left:3px solid ${GOLD};border-radius:6px;">
+                <span style="color:${RED_MUTED};font-size:12px;letter-spacing:1px;text-transform:uppercase;">Your franchise</span><br/>
+                <strong style="color:${CREAM};font-size:18px;">${escapeHtml(teamName)}</strong>
               </div>`
            : ""
        }
        <p style="margin:0 0 14px;">Your new team will be in touch about next steps. Keep an eye on your
        phone and inbox &mdash; squad details and fixtures follow soon.</p>
-       <p style="margin:0;color:${BEIGE_MUTED};">See you on the pitch &mdash; ${site.venue.name}${
+       <p style="margin:0;color:${RED_MUTED};">See you on the pitch &mdash; ${site.venue.name}${
          site.venue.city ? `, ${site.venue.city}` : ""
        }.</p>`,
       {
-        theme: "beige",
+        theme: "red",
         preview: `You've been picked in the ${site.shortName} ${site.season} auction${
           teamName ? ` by ${teamName}` : ""
         }!`,
