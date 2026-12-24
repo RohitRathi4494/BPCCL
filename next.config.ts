@@ -47,7 +47,13 @@ const nextConfig: NextConfig = {
   // emails can embed it as an inline (CID) attachment at runtime.
   // Keep this path in sync with leagueConfig.logos.email.
   outputFileTracingIncludes: {
-    "/**": ["./public/brand/bpccl-logo.png"],
+    // Brand logo for inline (CID) email attachments; auction sold-card template,
+    // shield mask, and Barlow/Great Vibes fonts for the WhatsApp card renderer.
+    "/**": [
+      "./public/brand/bpccl-logo.png",
+      "./lib/auction/assets/**",
+      "./lib/auction/fonts/**",
+    ],
   },
   images: {
     // Disable Vercel's on-demand Image Optimization so the project stays within

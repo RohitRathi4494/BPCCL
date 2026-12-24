@@ -1,29 +1,38 @@
 /**
- * Server-only. Renders a per-player "SOLD" card as a PNG (1080×1350) for the
- * WhatsApp selection message. Do NOT import into a Client Component.
+ * Server-only. Renders a per-player "Congratulations / SOLD" card as a PNG for
+ * the WhatsApp selection message. Do NOT import into a Client Component.
  *
- * Layout + text are rendered with `next/og` (satori); images are fetched over
- * HTTP from the public site/R2 and transcoded to PNG with sharp first, because
- * satori does not decode WebP (player photos and crests are WebP) and serverless
- * functions on Vercel can't fs-read files under /public. Barlow fonts are read
- * from this module's own folder via import.meta.url, so Next's file tracer
- * bundles them into the serverless function.
+ * Built as TEMPLATE + OVERLAY: `assets/player-card-template.png` carries all the
+ * static artwork (red stadium, laurels, CONGRATULATIONS, the gold shield frame,
+ * the name ribbon, the SOLD-TO + WINNING-BID banners). This module composites
+ * the four dynamic fields onto it:
+ *   1. player photo  — masked to the shield interior (assets/shield-mask.png) and
+ *                      composited behind the gold frame, with sharp;
+ *   2. player name   — on the ribbon;
+ *   3. team crest + name — in the SOLD-TO row;
+ *   4. winning bid   — coin + amount in the WINNING-BID banner.
+ * Text is rendered with next/og (satori) for crisp, bundled Barlow fonts.
  *
- * Best-effort by design: any missing image degrades gracefully (silhouette /
- * initials), and callers wrap this in try/catch so a render failure never blocks
- * a sale notification.
+ * Remote images (photo from R2, crest from the site) are fetched and transcoded
+ * to PNG with sharp first (satori can't decode WebP; serverless can't fs-read
+ * /public). Local assets + fonts load from this module's folder via
+ * import.meta.url so Next's tracer bundles them.
+ *
+ * Best-effort: a missing photo leaves the empty shield; callers wrap this in
+ * try/catch so a render failure never blocks a sale notification.
  */
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { ImageResponse } from "next/og";
-import sharp from "sharp";
+import sharp, { type ResizeOptions } from "sharp";
 import { FRANCHISE_META } from "@/lib/franchises";
 import { getSiteUrl } from "@/lib/site";
 
 export type SoldCardInput = {
   playerName: string;
   photoUrl?: string | null;
+  /** Unused on this template (kept for caller compatibility). */
   category?: string | null;
-  /** e.g. "Right Hand Batsman · All Rounder" */
   roleLine?: string | null;
   teamName: string;
   teamShortCode?: string | null;
@@ -31,55 +40,96 @@ export type SoldCardInput = {
   viaRtm?: boolean;
 };
 
-const WIDTH = 1080;
-const HEIGHT = 1350;
+// Template canvas size.
+const W = 1122;
+const H = 1402;
 
-const NAVY = "#071734";
-const NAVY_PANEL = "rgba(10, 30, 66, 0.72)";
-const GOLD = "#ecc766";
-const GOLD_HI = "#f6e4a6";
-const GOLD_DEEP = "#c6962f";
-const INK = "#f3f7ff";
-const MUTED = "#9fb4d6";
+// Measured zones (px, in the template's own coordinate space).
+const SHIELD = { x: 291, y: 352, w: 539, h: 478 };
+const NAME = { left: 165, top: 858, width: 792, height: 104 };
+const CREST = { left: 158, top: 1052, width: 240, height: 120 };
+const TEAM = { left: 452, top: 1056, width: 420, height: 112 };
+const BID = { left: 492, top: 1210, width: 486, height: 90 };
 
+const GOLD = "#f6cf5a";
+
+// Read from the project tree (bundled on Vercel via outputFileTracingIncludes in
+// next.config.ts). process.cwd() is the project root in both dev and the
+// serverless runtime, and always reflects the current file (no stale bundler copy
+// like import.meta.url can produce in the dev server).
+function asset(file: string): Buffer {
+  return readFileSync(join(process.cwd(), "lib/auction/assets", file));
+}
 function font(file: string): Buffer {
-  return readFileSync(new URL(`./fonts/${file}`, import.meta.url));
+  return readFileSync(join(process.cwd(), "lib/auction/fonts", file));
 }
 
-/** Fetch an image (any format) and return a PNG data URI, or null on failure. */
-async function toPngDataUri(
-  url: string,
-  opts: { width: number; height?: number; fit?: "cover" | "contain" },
-): Promise<string | null> {
+/** Fetch a remote image and return PNG bytes (sharp-decoded), or null. */
+async function fetchPng(url: string, resize?: ResizeOptions): Promise<Buffer | null> {
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
     if (!res.ok) return null;
-    const input = Buffer.from(await res.arrayBuffer());
-    const pipeline = sharp(input).resize({
-      width: opts.width,
-      height: opts.height,
-      fit: opts.fit ?? "cover",
-      withoutEnlargement: false,
-      background: { r: 0, g: 0, b: 0, alpha: 0 },
-    });
-    const out = await pipeline.png().toBuffer();
-    return `data:image/png;base64,${out.toString("base64")}`;
+    let pipe = sharp(Buffer.from(await res.arrayBuffer()));
+    if (resize) pipe = pipe.resize(resize);
+    return await pipe.png().toBuffer();
   } catch {
     return null;
   }
 }
 
-function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() ?? "")
-    .join("");
+function toDataUri(png: Buffer): string {
+  return `data:image/png;base64,${png.toString("base64")}`;
 }
 
 function formatMoney(n: number): string {
   return new Intl.NumberFormat("en-IN").format(n);
+}
+
+// Approx average glyph width as a fraction of font size for Barlow Condensed Bold
+// uppercase (slightly conservative so text never overflows its box).
+const CHAR_W = 0.52;
+
+/** Greedy word-wrap into lines no wider than `maxChars`. */
+function wrapWords(words: string[], maxChars: number): string[] {
+  const lines: string[] = [];
+  let cur = "";
+  for (const w of words) {
+    const t = cur ? `${cur} ${w}` : w;
+    if (t.length <= maxChars || !cur) cur = t;
+    else {
+      lines.push(cur);
+      cur = w;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+/** Largest font (down to 20px) at which `text` wraps to fit boxW×boxH. */
+function fitMultiline(
+  text: string,
+  boxW: number,
+  boxH: number,
+  maxFont: number,
+  lineHeight = 1.02,
+): { lines: string[]; fontSize: number } {
+  const words = text.toUpperCase().split(/\s+/).filter(Boolean);
+  const longest = Math.max(1, ...words.map((w) => w.length));
+  for (let f = maxFont; f >= 20; f--) {
+    const maxChars = Math.floor(boxW / (f * CHAR_W));
+    if (longest > maxChars) continue; // a single word is too wide at this size
+    const lines = wrapWords(words, maxChars);
+    if (lines.length * f * lineHeight <= boxH) return { lines, fontSize: f };
+  }
+  const f = 20;
+  const maxChars = Math.max(1, Math.floor(boxW / (f * CHAR_W)));
+  return { lines: wrapWords(words, maxChars), fontSize: f };
+}
+
+/** Largest single-line font (<= maxFont, >= minFont) so `text` fits boxW. */
+function fitSingleLine(text: string, boxW: number, maxFont: number, minFont = 40): number {
+  const len = Math.max(1, text.length);
+  return Math.max(minFont, Math.min(maxFont, Math.floor(boxW / (len * CHAR_W))));
 }
 
 /** Render the sold card and return the PNG bytes. */
@@ -88,269 +138,129 @@ export async function renderSoldCardPng(input: SoldCardInput): Promise<Buffer> {
   const meta = input.teamShortCode
     ? FRANCHISE_META[input.teamShortCode.toUpperCase()]
     : undefined;
-  const accent = meta?.accent ?? GOLD;
 
-  const [bg, logo, photo, crest] = await Promise.all([
-    toPngDataUri(`${site}/auction-bg.png`, { width: WIDTH, height: HEIGHT, fit: "cover" }),
-    toPngDataUri(`${site}/brand/bpccl-logo.png`, { width: 120, fit: "contain" }),
+  const [photo, crestPng] = await Promise.all([
     input.photoUrl
-      ? toPngDataUri(input.photoUrl, { width: 760, height: 760, fit: "cover" })
+      ? fetchPng(input.photoUrl, { width: SHIELD.w, height: SHIELD.h, fit: "cover", position: "top" })
       : Promise.resolve(null),
-    meta?.logo
-      ? toPngDataUri(`${site}${meta.logo}`, { width: 120, fit: "contain" })
-      : Promise.resolve(null),
+    meta?.logo ? fetchPng(`${site}${meta.logo}`, { width: 240, fit: "inside" }) : Promise.resolve(null),
   ]);
+
+  // ---- sharp: composite the photo into the shield, behind the gold frame ----
+  const template = asset("player-card-template.png");
+  let base = template;
+  if (photo) {
+    const mask = asset("shield-mask.png");
+    const photoOnCanvas = await sharp({
+      create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+    })
+      .composite([{ input: photo, left: SHIELD.x, top: SHIELD.y }])
+      .png()
+      .toBuffer();
+    const photoMasked = await sharp(photoOnCanvas)
+      .composite([{ input: mask, blend: "dest-in" }])
+      .png()
+      .toBuffer();
+    base = await sharp(template).composite([{ input: photoMasked, left: 0, top: 0 }]).png().toBuffer();
+  }
+  const baseUri = toDataUri(base);
+  const crestUri = crestPng ? toDataUri(crestPng) : null;
 
   const fonts = [
     { name: "Barlow Condensed", data: font("BarlowCondensed-Bold.ttf"), weight: 700 as const, style: "normal" as const },
     { name: "Barlow Condensed", data: font("BarlowCondensed-SemiBold.ttf"), weight: 600 as const, style: "normal" as const },
-    { name: "Barlow", data: font("Barlow-SemiBold.ttf"), weight: 600 as const, style: "normal" as const },
-    { name: "Barlow", data: font("Barlow-Regular.ttf"), weight: 400 as const, style: "normal" as const },
   ];
 
+  const abs = (z: { left: number; top: number; width: number; height: number }) =>
+    ({ position: "absolute" as const, left: z.left, top: z.top, width: z.width, height: z.height, display: "flex" as const });
+
+  // Auto-fit the dynamic text so long names never overflow their banners.
+  const nameFont = fitSingleLine(input.playerName, NAME.width - 24, 80, 44);
+  const teamFit = fitMultiline(input.teamName, TEAM.width - 8, TEAM.height, 56);
+
   const element = (
-    <div
-      style={{
-        width: WIDTH,
-        height: HEIGHT,
-        display: "flex",
-        flexDirection: "column",
-        position: "relative",
-        backgroundColor: NAVY,
-        fontFamily: "Barlow",
-        color: INK,
-      }}
-    >
-      {/* Background */}
-      {bg && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={bg}
-          alt=""
-          width={WIDTH}
-          height={HEIGHT}
-          style={{ position: "absolute", top: 0, left: 0, width: WIDTH, height: HEIGHT, objectFit: "cover" }}
-        />
-      )}
-      <div
-        style={{
-          position: "absolute",
-          top: 0,
-          left: 0,
-          width: WIDTH,
-          height: HEIGHT,
-          background:
-            "linear-gradient(180deg, rgba(4,12,31,0.55) 0%, rgba(4,12,31,0.2) 38%, rgba(4,12,31,0.82) 100%)",
-          display: "flex",
-        }}
-      />
+    <div style={{ position: "relative", width: W, height: H, display: "flex" }}>
+      {/* Base = template with the player photo composited into the shield */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={baseUri} alt="" width={W} height={H} style={{ position: "absolute", top: 0, left: 0 }} />
 
-      {/* Content */}
-      <div
-        style={{
-          position: "relative",
-          display: "flex",
-          flexDirection: "column",
-          width: WIDTH,
-          height: HEIGHT,
-          padding: "56px 64px",
-        }}
-      >
-        {/* Header */}
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
-            {logo && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={logo} alt="" width={84} height={84} style={{ objectFit: "contain" }} />
-            )}
-            <div style={{ display: "flex", flexDirection: "column" }}>
-              <span style={{ fontFamily: "Barlow Condensed", fontWeight: 700, fontSize: 40, letterSpacing: 2, lineHeight: 1 }}>
-                BPCCL
-              </span>
-              <span style={{ fontSize: 18, letterSpacing: 3, color: MUTED, textTransform: "uppercase" }}>
-                Season 1 Player Auction
-              </span>
-            </div>
-          </div>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              fontFamily: "Barlow Condensed",
-              fontWeight: 700,
-              fontSize: 30,
-              letterSpacing: 4,
-              color: NAVY,
-              background: `linear-gradient(180deg, ${GOLD_HI}, ${GOLD})`,
-              padding: "10px 26px",
-              borderRadius: 999,
-            }}
-          >
-            {input.viaRtm ? "SOLD · RTM" : "SOLD"}
-          </div>
-        </div>
-
-        {/* Player photo */}
-        <div
-          style={{
-            display: "flex",
-            marginTop: 40,
-            alignSelf: "center",
-            width: 620,
-            height: 620,
-            borderRadius: 28,
-            border: `4px solid ${GOLD}`,
-            overflow: "hidden",
-            backgroundColor: NAVY_PANEL,
-            alignItems: "center",
-            justifyContent: "center",
-            boxShadow: "0 24px 60px rgba(0,0,0,0.5)",
-          }}
-        >
-          {photo ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={photo} alt="" width={620} height={620} style={{ objectFit: "cover" }} />
-          ) : (
-            <span style={{ fontFamily: "Barlow Condensed", fontWeight: 700, fontSize: 220, color: GOLD }}>
-              {initials(input.playerName)}
-            </span>
-          )}
-        </div>
-
-        {/* Name */}
+      {/* Player name — centered on the ribbon */}
+      <div style={{ ...abs(NAME), alignItems: "center", justifyContent: "center" }}>
         <span
           style={{
-            display: "flex",
-            marginTop: 34,
             fontFamily: "Barlow Condensed",
             fontWeight: 700,
-            fontSize: 92,
-            lineHeight: 0.95,
+            fontSize: nameFont,
             letterSpacing: 1,
             color: "#ffffff",
             textTransform: "uppercase",
+            textAlign: "center",
+            lineHeight: 1,
+            textShadow: "0 3px 10px rgba(0,0,0,0.45)",
+            whiteSpace: "nowrap",
           }}
         >
           {input.playerName}
         </span>
+      </div>
 
-        {/* Category + role */}
-        <div style={{ display: "flex", alignItems: "center", gap: 16, marginTop: 14 }}>
-          {input.category && (
-            <span
-              style={{
-                display: "flex",
-                fontFamily: "Barlow Condensed",
-                fontWeight: 700,
-                fontSize: 26,
-                letterSpacing: 2,
-                color: NAVY,
-                background: `linear-gradient(180deg, ${GOLD_HI}, ${GOLD})`,
-                padding: "6px 18px",
-                borderRadius: 999,
-                textTransform: "uppercase",
-              }}
-            >
-              {input.category}
-            </span>
-          )}
-          {input.roleLine && (
-            <span style={{ display: "flex", fontSize: 26, color: MUTED, letterSpacing: 1 }}>
-              {input.roleLine}
-            </span>
-          )}
+      {/* Team crest */}
+      {crestUri && (
+        <div style={{ ...abs(CREST), alignItems: "center", justifyContent: "center" }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={crestUri} alt="" style={{ maxWidth: CREST.width, maxHeight: CREST.height, objectFit: "contain" }} />
         </div>
+      )}
 
-        {/* Spacer */}
-        <div style={{ display: "flex", flex: 1 }} />
+      {/* Team name — auto-fit to one or more lines */}
+      <div style={{ ...abs(TEAM), flexDirection: "column", justifyContent: "center" }}>
+        {teamFit.lines.map((ln, i) => (
+          <span
+            key={i}
+            style={{
+              fontFamily: "Barlow Condensed",
+              fontWeight: 700,
+              fontSize: teamFit.fontSize,
+              lineHeight: 1.02,
+              letterSpacing: 1,
+              color: "#ffffff",
+              textTransform: "uppercase",
+            }}
+          >
+            {ln}
+          </span>
+        ))}
+      </div>
 
-        {/* Footer: team + price */}
+      {/* Winning bid — coin + amount */}
+      <div style={{ ...abs(BID), alignItems: "center", gap: 16 }}>
         <div
           style={{
             display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            padding: "26px 30px",
-            borderRadius: 22,
-            border: `1px solid ${GOLD}`,
-            backgroundColor: "rgba(6,18,44,0.82)",
+            width: 58,
+            height: 58,
+            borderRadius: 999,
+            background: "linear-gradient(135deg, #f8e6a6, #c6962f)",
+            border: "2px solid rgba(255,255,255,0.5)",
+            flex: "none",
+          }}
+        />
+        <span
+          style={{
+            fontFamily: "Barlow Condensed",
+            fontWeight: 700,
+            fontSize: 92,
+            lineHeight: 1,
+            color: GOLD,
+            textShadow: "0 3px 10px rgba(0,0,0,0.4)",
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
-            {crest ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={crest} alt="" width={96} height={96} style={{ objectFit: "contain" }} />
-            ) : (
-              <div
-                style={{
-                  display: "flex",
-                  width: 96,
-                  height: 96,
-                  borderRadius: 16,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  backgroundColor: accent,
-                  fontFamily: "Barlow Condensed",
-                  fontWeight: 700,
-                  fontSize: 40,
-                  color: "#ffffff",
-                }}
-              >
-                {input.teamShortCode ?? initials(input.teamName)}
-              </div>
-            )}
-            <div style={{ display: "flex", flexDirection: "column" }}>
-              <span style={{ fontSize: 22, letterSpacing: 3, color: MUTED, textTransform: "uppercase" }}>
-                Sold to
-              </span>
-              <span
-                style={{
-                  fontFamily: "Barlow Condensed",
-                  fontWeight: 700,
-                  fontSize: 46,
-                  lineHeight: 1,
-                  color: "#ffffff",
-                  textTransform: "uppercase",
-                }}
-              >
-                {input.teamName}
-              </span>
-            </div>
-          </div>
-
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
-            <span style={{ fontSize: 22, letterSpacing: 3, color: MUTED, textTransform: "uppercase" }}>
-              Winning Bid
-            </span>
-            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-              <div
-                style={{
-                  display: "flex",
-                  width: 40,
-                  height: 40,
-                  borderRadius: 999,
-                  background: `linear-gradient(135deg, ${GOLD_HI}, ${GOLD_DEEP})`,
-                  border: "2px solid rgba(255,255,255,0.45)",
-                }}
-              />
-              <span
-                style={{
-                  fontFamily: "Barlow Condensed",
-                  fontWeight: 700,
-                  fontSize: 66,
-                  lineHeight: 1,
-                  color: GOLD,
-                }}
-              >
-                {formatMoney(input.price)}
-              </span>
-            </div>
-          </div>
-        </div>
+          {formatMoney(input.price)}
+        </span>
       </div>
     </div>
   );
 
-  const res = new ImageResponse(element, { width: WIDTH, height: HEIGHT, fonts });
+  const res = new ImageResponse(element, { width: W, height: H, fonts });
   return Buffer.from(await res.arrayBuffer());
 }
