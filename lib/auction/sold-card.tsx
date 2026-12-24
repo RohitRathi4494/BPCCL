@@ -52,7 +52,7 @@ async function toPngDataUri(
   opts: { width: number; height?: number; fit?: "cover" | "contain" },
 ): Promise<string | null> {
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
+    const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
     if (!res.ok) return null;
     const input = Buffer.from(await res.arrayBuffer());
     const pipeline = sharp(input).resize({
