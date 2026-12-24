@@ -19,6 +19,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { sendWhatsAppEvent } from "@/lib/whatsapp";
 import { sendEmail } from "@/lib/email/send";
 import { soldEmail } from "@/lib/email/templates";
+import { renderSoldCardPng } from "@/lib/auction/sold-card";
+import { uploadPublicObject, publicObjectUrl } from "@/lib/storage";
 
 type RegistrationEvent =
   | "registration_received"
@@ -111,7 +113,7 @@ export async function notifyPlayerSold(playerId: string): Promise<void> {
     // The sale record — most recent auction acquisition for this player.
     const { data: sale } = await admin
       .from("squad_members")
-      .select("created_at, franchise_id")
+      .select("created_at, franchise_id, price")
       .eq("player_id", playerId)
       .eq("acquisition_type", "auction")
       .order("created_at", { ascending: false })
@@ -135,20 +137,50 @@ export async function notifyPlayerSold(playerId: string): Promise<void> {
 
     const { data: player } = await admin
       .from("players")
-      .select("full_name, phone, email")
+      .select("full_name, phone, email, photo_url, assigned_category, roles, role")
       .eq("id", playerId)
       .maybeSingle();
     if (!player) return;
 
-    // Buying franchise name, for the WhatsApp/email body (best effort).
+    // Buying franchise name + short code, for the WhatsApp/email body + card.
     let teamName: string | null = null;
+    let teamShortCode: string | null = null;
     if (sale.franchise_id) {
       const { data: fr } = await admin
         .from("franchises")
-        .select("name")
+        .select("name, short_code")
         .eq("id", sale.franchise_id)
         .maybeSingle();
       teamName = fr?.name ?? null;
+      teamShortCode = fr?.short_code ?? null;
+    }
+
+    // Generate the "SOLD" card and host it on the public R2 bucket, so the
+    // WhatsApp template can attach it as an image. Fully best-effort: if the
+    // card can't be built or storage isn't configured, we still send the text.
+    let imageUrl: string | undefined;
+    try {
+      const roleLine = (
+        player.roles && player.roles.length
+          ? player.roles
+          : player.role
+            ? [player.role]
+            : []
+      ).join(" · ");
+      const png = await renderSoldCardPng({
+        playerName: player.full_name,
+        photoUrl: player.photo_url,
+        category: player.assigned_category,
+        roleLine: roleLine || null,
+        teamName: teamName ?? "—",
+        teamShortCode,
+        price: sale.price ?? 0,
+      });
+      const key = `auction-cards/${playerId}-${new Date(sale.created_at).getTime()}.png`;
+      await uploadPublicObject({ key, bytes: png, contentType: "image/png" });
+      imageUrl = publicObjectUrl(key);
+    } catch (e) {
+      console.error("[whatsapp-notify] sold card generation/upload:", e);
     }
 
     // Branded email — best effort, independent of the WhatsApp send.
@@ -168,6 +200,8 @@ export async function notifyPlayerSold(playerId: string): Promise<void> {
         phone: player.phone,
         name: player.full_name,
         team: teamName ?? undefined,
+        bid: sale.price ?? undefined,
+        image_url: imageUrl,
       });
     }
 

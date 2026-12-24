@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Loader2,
@@ -41,6 +41,7 @@ type PoolPlayer = {
   assigned_category: string | null;
   cricheroes_url: string | null;
   age: number | null;
+  auction_status: string;
 };
 type RpcResult = { ok: boolean; error?: string } | null;
 
@@ -68,21 +69,26 @@ export function AuctioneerConsole({ initial }: { initial: AuctionSnapshot }) {
     bid: CurrentBid;
   } | null>(null);
 
-  useEffect(() => {
-    (async () => {
-      const { data: rows } = await supabaseRef.current
-        .from("players")
-        .select("id, full_name, role, assigned_category, cricheroes_url, age")
-        .eq("status", "approved")
-        .order("full_name", { ascending: true });
-      setPool(rows ?? []);
-    })();
+  const loadPool = useCallback(async () => {
+    const { data: rows } = await supabaseRef.current
+      .from("players")
+      .select("id, full_name, role, assigned_category, cricheroes_url, age, auction_status")
+      .eq("status", "approved")
+      .order("full_name", { ascending: true });
+    setPool(rows ?? []);
   }, []);
 
   const soldIds = useMemo(
     () => new Set(data.franchises.flatMap((f) => f.squad.map((s) => s.player_id))),
     [data.franchises],
   );
+
+  // Keep the pool fresh (incl. each player's auction_status) so the Unsold
+  // filter reflects live results: refetch on mount and whenever a sale, an
+  // unsold mark, or an undo changes the auction state.
+  useEffect(() => {
+    void loadPool();
+  }, [loadPool, data.result.status, data.state.current_player_id, soldIds]);
 
   const status = data.state.status;
   const category = data.state.current_category;
@@ -124,6 +130,25 @@ export function AuctioneerConsole({ initial }: { initial: AuctionSnapshot }) {
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   };
 
+  // Auction-status pool filter, sticky in the URL. "" = any; "unsold" surfaces
+  // only players already marked unsold (for an unsold-players round); "pending"
+  // shows only players not yet brought to the block.
+  const POOL_STATUSES = [
+    { key: "unsold", label: "Unsold" },
+    { key: "pending", label: "Not seen" },
+  ] as const;
+  const statusParam = searchParams.get("status") ?? "";
+  const poolStatus = POOL_STATUSES.some((s) => s.key === statusParam)
+    ? statusParam
+    : "";
+  const setPoolStatus = (value: string) => {
+    const next = new URLSearchParams(searchParams.toString());
+    if (value) next.set("status", value);
+    else next.delete("status");
+    const qs = next.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
+
   const available = useMemo(() => {
     const q = query.trim().toLowerCase();
     return pool.filter(
@@ -132,9 +157,18 @@ export function AuctioneerConsole({ initial }: { initial: AuctionSnapshot }) {
         p.id !== data.state.current_player_id &&
         (showAllCategories || p.assigned_category === poolCat) &&
         (!poolAge || ageBucketOf(p.age) === poolAge) &&
+        (!poolStatus || p.auction_status === poolStatus) &&
         (!q || p.full_name.toLowerCase().includes(q)),
     );
-  }, [pool, soldIds, data.state.current_player_id, showAllCategories, poolCat, poolAge, query]);
+  }, [pool, soldIds, data.state.current_player_id, showAllCategories, poolCat, poolAge, poolStatus, query]);
+
+  // Live count of unsold players remaining in the pool (for the filter badge).
+  const unsoldCount = useMemo(
+    () =>
+      pool.filter((p) => p.auction_status === "unsold" && !soldIds.has(p.id))
+        .length,
+    [pool, soldIds],
+  );
 
   async function updateState(patch: TablesUpdate<"auction_state">) {
     if (!stateId) return;
@@ -563,6 +597,42 @@ export function AuctioneerConsole({ initial }: { initial: AuctionSnapshot }) {
                 </button>
               ))}
             </div>
+
+            {/* Auction-status filter — "Unsold" surfaces the unsold-players pool
+                for a later round; combines with the filters above. */}
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 font-mono text-[10px] tracking-[0.18em] text-muted-foreground uppercase">
+                Status
+              </span>
+              <button
+                type="button"
+                onClick={() => setPoolStatus("")}
+                className={cn(
+                  "rounded-sm border px-2.5 py-1 font-mono text-[11px] tracking-wider uppercase transition-colors",
+                  !poolStatus
+                    ? "border-primary bg-primary/10 text-primary"
+                    : "border-border text-foreground/70 hover:border-primary/40",
+                )}
+              >
+                All
+              </button>
+              {POOL_STATUSES.map((s) => (
+                <button
+                  key={s.key}
+                  type="button"
+                  onClick={() => setPoolStatus(s.key)}
+                  className={cn(
+                    "rounded-sm border px-2.5 py-1 font-mono text-[11px] tracking-wider uppercase transition-colors",
+                    poolStatus === s.key
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border text-foreground/70 hover:border-primary/40",
+                  )}
+                >
+                  {s.label}
+                  {s.key === "unsold" && unsoldCount > 0 ? ` · ${unsoldCount}` : ""}
+                </button>
+              ))}
+            </div>
             <div className="mt-3 max-h-96 overflow-y-auto">
               {available.length === 0 ? (
                 <p className="py-8 text-center text-sm text-muted-foreground">
@@ -580,8 +650,13 @@ export function AuctioneerConsole({ initial }: { initial: AuctionSnapshot }) {
                       className="flex items-center justify-between gap-3 py-2.5"
                     >
                       <div className="min-w-0">
-                        <p className="truncate text-sm text-foreground">
-                          {p.full_name}
+                        <p className="flex items-center gap-2 truncate text-sm text-foreground">
+                          <span className="truncate">{p.full_name}</span>
+                          {p.auction_status === "unsold" && (
+                            <span className="shrink-0 rounded-sm border border-amber-500/50 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[9px] tracking-wider text-amber-600 uppercase dark:text-amber-400">
+                              Unsold
+                            </span>
+                          )}
                         </p>
                         <p className="truncate font-mono text-[10px] tracking-wider text-muted-foreground uppercase">
                           {p.assigned_category ?? "—"} · {p.role ?? "—"}

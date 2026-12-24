@@ -850,6 +850,7 @@ export type Database = {
           aadhaar_verified: boolean
           achievements: string | null
           age: number
+          auction_status: string
           consent_at: string | null
           payment_amount: number | null
           payment_screenshot_key: string | null
@@ -906,6 +907,7 @@ export type Database = {
           aadhaar_verified?: boolean
           achievements?: string | null
           age: number
+          auction_status?: string
           consent_at?: string | null
           payment_amount?: number | null
           payment_screenshot_key?: string | null
@@ -962,6 +964,7 @@ export type Database = {
           aadhaar_verified?: boolean
           achievements?: string | null
           age?: number
+          auction_status?: string
           consent_at?: string | null
           payment_amount?: number | null
           payment_screenshot_key?: string | null
