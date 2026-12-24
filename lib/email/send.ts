@@ -25,6 +25,11 @@ export type SendResult = { ok: boolean; skipped?: boolean; error?: string };
 /** CID referenced by the email templates' header (see templates.ts shell). */
 export const BRAND_LOGO_CID = "brand-logo";
 
+/** CID for the inline "SOLD" player card embedded in the sold email. */
+export const SOLD_CARD_CID = "sold-card";
+
+export type EmailAttachment = { filename: string; content: Buffer; cid: string };
+
 let transporter: nodemailer.Transporter | null = null;
 let logoAttachment: { filename: string; content: Buffer; cid: string } | null =
   null;
@@ -79,6 +84,8 @@ export async function sendEmail(opts: {
   subject: string;
   html: string;
   replyTo?: string;
+  /** Extra inline attachments (referenced from the HTML via cid:). */
+  attachments?: EmailAttachment[];
 }): Promise<SendResult> {
   const tx = getTransporter();
   if (!tx) {
@@ -91,6 +98,7 @@ export async function sendEmail(opts: {
 
   const from = process.env.EMAIL_FROM?.trim() || process.env.SMTP_USER!.trim();
   const logo = await getLogoAttachment();
+  const attachments = [...(logo ? [logo] : []), ...(opts.attachments ?? [])];
 
   try {
     await tx.sendMail({
@@ -99,7 +107,7 @@ export async function sendEmail(opts: {
       subject: opts.subject,
       html: opts.html,
       ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
-      ...(logo ? { attachments: [logo] } : {}),
+      ...(attachments.length ? { attachments } : {}),
     });
     return { ok: true };
   } catch (err) {

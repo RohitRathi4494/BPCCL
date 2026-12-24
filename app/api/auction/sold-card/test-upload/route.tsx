@@ -7,10 +7,14 @@
  *
  * Open it in a browser while logged into the admin portal:
  *   /api/auction/sold-card/test-upload
+ *   /api/auction/sold-card/test-upload?email=you@example.com  (also sends the
+ *                                       sold email with the card inline)
  */
 import { createClient } from "@/lib/supabase/server";
 import { renderSoldCardPng } from "@/lib/auction/sold-card";
 import { uploadPublicObject, publicObjectUrl, publicStorageConfigured } from "@/lib/storage";
+import { sendEmail, SOLD_CARD_CID } from "@/lib/email/send";
+import { soldEmail } from "@/lib/email/templates";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -64,12 +68,27 @@ export async function GET(req: Request) {
     });
     const key = "auction-cards/_diagnostic.png";
     await uploadPublicObject({ key, bytes: png, contentType: "image/png" });
+
+    // Optional: send the real sold email (card embedded inline) to a test address.
+    let emailResult: unknown;
+    const emailTo = q.get("email");
+    if (emailTo) {
+      const mail = soldEmail(name ?? "Test Player", q.get("team_name") ?? "Delhi Falcons", SOLD_CARD_CID);
+      emailResult = await sendEmail({
+        to: emailTo,
+        subject: mail.subject,
+        html: mail.html,
+        attachments: [{ filename: "sold-card.png", content: png, cid: SOLD_CARD_CID }],
+      });
+    }
+
     return Response.json({
       ok: true,
       player: name,
       hasPhoto: Boolean(photoUrl),
       bytes: png.byteLength,
       url: publicObjectUrl(key),
+      ...(emailTo ? { emailTo, emailResult } : {}),
     });
   } catch (e) {
     return Response.json({ ok: false, error: String(e instanceof Error ? e.message : e) }, { status: 500 });

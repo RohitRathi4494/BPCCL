@@ -205,12 +205,20 @@ export function auctionLiveEmail(
 export function soldEmail(
   fullName: string,
   teamName?: string | null,
+  /** When set, the inline card image (cid) is shown at the top of the email. */
+  cardCid?: string,
 ): { subject: string; html: string } {
+  const card = cardCid
+    ? `<div style="text-align:center;margin:0 0 22px;">
+         <img src="cid:${cardCid}" alt="${escapeHtml(fullName)} — sold in the ${site.shortName} auction" style="width:100%;max-width:440px;height:auto;border-radius:12px;" />
+       </div>`
+    : "";
   return {
     subject: `Congratulations — you've been picked in the ${site.shortName} ${site.season} auction`,
     html: shell(
       "You've been picked! 🏏",
-      `<p style="margin:0 0 14px;">Hi ${escapeHtml(fullName)},</p>
+      `${card}
+       <p style="margin:0 0 14px;">Hi ${escapeHtml(fullName)},</p>
        <p style="margin:0 0 14px;">Congratulations &mdash; you've just been
        <strong style="color:${GOLD};">sold in the ${site.name} ${site.season} auction</strong>!</p>
        ${

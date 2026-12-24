@@ -17,7 +17,7 @@
  */
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendWhatsAppEvent } from "@/lib/whatsapp";
-import { sendEmail } from "@/lib/email/send";
+import { sendEmail, SOLD_CARD_CID } from "@/lib/email/send";
 import { soldEmail } from "@/lib/email/templates";
 import { renderSoldCardPng } from "@/lib/auction/sold-card";
 import { uploadPublicObject, publicObjectUrl } from "@/lib/storage";
@@ -155,10 +155,10 @@ export async function notifyPlayerSold(playerId: string): Promise<void> {
       teamShortCode = fr?.short_code ?? null;
     }
 
-    // Generate the "SOLD" card and host it on the public R2 bucket, so the
-    // WhatsApp template can attach it as an image. Fully best-effort: if the
-    // card can't be built or storage isn't configured, we still send the text.
-    let imageUrl: string | undefined;
+    // Generate the "SOLD" card once — reused for the inline email image AND the
+    // R2-hosted WhatsApp image. Best-effort: if it can't be built, the email
+    // and WhatsApp still send without it.
+    let cardPng: Buffer | undefined;
     try {
       const roleLine = (
         player.roles && player.roles.length
@@ -167,7 +167,7 @@ export async function notifyPlayerSold(playerId: string): Promise<void> {
             ? [player.role]
             : []
       ).join(" · ");
-      const png = await renderSoldCardPng({
+      cardPng = await renderSoldCardPng({
         playerName: player.full_name,
         photoUrl: player.photo_url,
         category: player.assigned_category,
@@ -176,18 +176,36 @@ export async function notifyPlayerSold(playerId: string): Promise<void> {
         teamShortCode,
         price: sale.price ?? 0,
       });
-      const key = `auction-cards/${playerId}-${new Date(sale.created_at).getTime()}.png`;
-      await uploadPublicObject({ key, bytes: png, contentType: "image/png" });
-      imageUrl = publicObjectUrl(key);
     } catch (e) {
-      console.error("[whatsapp-notify] sold card generation/upload:", e);
+      console.error("[whatsapp-notify] sold card render:", e);
     }
 
-    // Branded email — best effort, independent of the WhatsApp send.
+    // Host the card on R2 for the WhatsApp image (best-effort; email doesn't
+    // depend on this — it embeds the card inline).
+    let imageUrl: string | undefined;
+    if (cardPng) {
+      try {
+        const key = `auction-cards/${playerId}-${new Date(sale.created_at).getTime()}.png`;
+        await uploadPublicObject({ key, bytes: cardPng, contentType: "image/png" });
+        imageUrl = publicObjectUrl(key);
+      } catch (e) {
+        console.error("[whatsapp-notify] sold card upload:", e);
+      }
+    }
+
+    // Branded email with the card embedded inline — best effort, independent of
+    // the WhatsApp send.
     if (player.email) {
       try {
-        const mail = soldEmail(player.full_name, teamName);
-        await sendEmail({ to: player.email, subject: mail.subject, html: mail.html });
+        const mail = soldEmail(player.full_name, teamName, cardPng ? SOLD_CARD_CID : undefined);
+        await sendEmail({
+          to: player.email,
+          subject: mail.subject,
+          html: mail.html,
+          attachments: cardPng
+            ? [{ filename: "sold-card.png", content: cardPng, cid: SOLD_CARD_CID }]
+            : undefined,
+        });
       } catch (e) {
         console.error("[whatsapp-notify] sold email:", e);
       }
