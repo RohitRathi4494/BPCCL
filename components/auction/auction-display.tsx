@@ -32,13 +32,72 @@ function crestFor(code: string | null): string | null {
   return FRANCHISE_META[code.toUpperCase()]?.logo ?? null;
 }
 
+/** Decorative gold gavel next to the LIVE AUCTION title. */
+function Gavel() {
+  return (
+    <svg className={styles.gavel} viewBox="0 0 64 64" aria-hidden>
+      <defs>
+        <linearGradient id="gav-g" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#f6e4a6" />
+          <stop offset="1" stopColor="#c6962f" />
+        </linearGradient>
+      </defs>
+      <g
+        fill="url(#gav-g)"
+        stroke="#7a5a18"
+        strokeWidth="1.2"
+        strokeLinejoin="round"
+      >
+        {/* mallet head */}
+        <rect x="26" y="6" width="26" height="15" rx="3" transform="rotate(45 39 13.5)" />
+        {/* handle */}
+        <rect x="21" y="27" width="26" height="7" rx="3.5" transform="rotate(45 34 30.5)" />
+        {/* base/block */}
+        <rect x="8" y="52" width="30" height="7" rx="2" />
+        <rect x="14" y="46" width="18" height="5" rx="1.5" />
+      </g>
+    </svg>
+  );
+}
+
+/** Shield with a question mark — the "highest bidder" placeholder before any bid. */
+function Shield() {
+  return (
+    <svg className={styles.shield} viewBox="0 0 48 56" aria-hidden>
+      <defs>
+        <linearGradient id="sh-g" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#1a3a72" />
+          <stop offset="1" stopColor="#0a1f45" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M24 2 L44 10 V26 C44 40 35 50 24 54 C13 50 4 40 4 26 V10 Z"
+        fill="url(#sh-g)"
+        stroke="#ecc766"
+        strokeWidth="2"
+      />
+      <text
+        x="24"
+        y="36"
+        textAnchor="middle"
+        fontSize="26"
+        fontWeight="800"
+        fill="#ecc766"
+        fontFamily="Barlow Condensed, sans-serif"
+      >
+        ?
+      </text>
+    </svg>
+  );
+}
+
 /**
  * Read-only big-screen view for the venue projector. No login. A 16:9 stage
  * scales to fill the screen (container-query units), so it never scrolls:
- * branded top bar (league crest · LIVE AUCTION · title sponsor), a full-width
- * player profile with the portrait photo inside, a right-aligned current-bid
- * strip, a recently-sold feed, the live per-franchise purse board, and the
- * associate + media partner strip. Everything updates live via `useAuction`.
+ * branded top bar (league crest · LIVE AUCTION + gavel · LIVE | venue), a
+ * full-width player profile with the portrait photo inside, a current-bid card,
+ * a recently-sold feed under the profile, the live per-franchise purse board,
+ * and the official-partners strip. Everything updates live via `useAuction`.
  */
 export function AuctionDisplay({
   initial,
@@ -54,9 +113,9 @@ export function AuctionDisplay({
   // Denominator is the squad MAX — the most players a team can buy.
   const squadMax = settings.squadMax;
 
-  const titleSponsor = sponsors.find((s) => s.tier === "Title" && s.logo_url);
-  // Bottom strip: just the logos (no tier labels), in display order.
+  // Bottom strip: official-partner logos (no tier labels), in display order.
   const STRIP_TIERS = [
+    "Title",
     "Associate",
     "Style Partner",
     "Statistics Partner",
@@ -98,158 +157,146 @@ export function AuctionDisplay({
                 src={leagueConfig.logos.main}
                 alt={site.shortName}
               />
+              <span className={styles.brandDiv} />
               <div className={styles.brandTxt}>
                 <span className={styles.brandName}>{site.shortName}</span>
-                <span className={styles.brandSub}>
-                  {site.season} · Live Player Auction
-                </span>
+                <span className={styles.brandSub}>{site.name}</span>
               </div>
             </div>
 
-            <div className={styles.title}>
-              <span className={styles.titleMain}>Live Auction</span>
-              <div className={styles.titleMeta}>
-                <span className={styles.livedot}>
-                  <i />
-                  Live
+            <div className={styles.titleWrap}>
+              <div className={styles.title}>
+                <span className={`${styles.titleMain} ${styles.goldText}`}>
+                  Live Auction
                 </span>
-                <span className={styles.titleVenue}>
-                  {site.venue.name} · {site.venue.area}, {site.venue.city}
+                <span className={styles.titleSub}>
+                  {site.season} – Live Player Auction
                 </span>
               </div>
+              <Gavel />
             </div>
 
-            {titleSponsor ? (
-              <div className={styles.titlespon}>
-                <span className={styles.titlesponLbl}>Title Sponsor</span>
-                <img
-                  className={styles.titlesponImg}
-                  src={titleSponsor.logo_url!}
-                  alt={titleSponsor.name}
-                />
-              </div>
-            ) : (
-              <div />
-            )}
+            <div className={styles.livePill}>
+              <span className={styles.dot} />
+              Live
+              <span className={styles.sep} />
+              <span className={styles.venue}>{site.venue.name}</span>
+            </div>
           </header>
 
-          {/* ---- Player profile (full width) or waiting placeholder ---- */}
-          {currentPlayer ? (
-            <section className={styles.profile}>
-              <div className={styles.profilePhoto}>
-                {currentPlayer.jersey_number && (
-                  <span className={styles.photoJersey}>#{currentPlayer.jersey_number}</span>
-                )}
-                <span className={styles.photoBlock}>On the block</span>
-                {currentPlayer.photo_url ? (
-                  <img
-                    className={styles.photoImg}
-                    src={currentPlayer.photo_url}
-                    alt={currentPlayer.full_name}
-                  />
-                ) : (
-                  <svg
-                    viewBox="0 0 100 120"
-                    preserveAspectRatio="xMidYMax meet"
-                    className={styles.silh}
-                    aria-hidden
-                  >
-                    <defs>
-                      <linearGradient id="player-silh" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0" stopColor="#ffffff" stopOpacity="0.22" />
-                        <stop offset="1" stopColor="#ffffff" stopOpacity="0.06" />
-                      </linearGradient>
-                    </defs>
-                    <circle cx="50" cy="34" r="20" fill="url(#player-silh)" />
-                    <path
-                      d="M15 120 C15 86 30 66 50 66 C70 66 85 86 85 120 Z"
-                      fill="url(#player-silh)"
-                    />
-                  </svg>
-                )}
-              </div>
-
-              <div className={styles.profileBody}>
-                <span className={styles.profileEy}>Player Profile</span>
-                <h1 className={styles.profileName}>{currentPlayer.full_name}</h1>
-
-                <div className={styles.chips}>
-                  {currentPlayer.assigned_category && (
-                    <span className={`${styles.chip} ${styles.chipCat}`}>
-                      {currentPlayer.assigned_category}
-                    </span>
+          {/* ---- Middle: profile + current bid, sold feed under profile ---- */}
+          <div className={styles.middle}>
+            {currentPlayer ? (
+              <section className={styles.profile}>
+                <div className={styles.profilePhoto}>
+                  {currentPlayer.jersey_number && (
+                    <span className={styles.photoJersey}>#{currentPlayer.jersey_number}</span>
                   )}
-                  {(currentPlayer.roles.length > 0
-                    ? currentPlayer.roles
-                    : currentPlayer.role
-                      ? [currentPlayer.role]
-                      : []
-                  ).map((r) => (
-                    <span key={r} className={styles.chip}>
-                      {r}
-                    </span>
-                  ))}
+                  <span className={styles.photoBlock}>On the block</span>
+                  {currentPlayer.photo_url ? (
+                    <img
+                      className={styles.photoImg}
+                      src={currentPlayer.photo_url}
+                      alt={currentPlayer.full_name}
+                    />
+                  ) : (
+                    <svg
+                      viewBox="0 0 100 120"
+                      preserveAspectRatio="xMidYMax meet"
+                      className={styles.silh}
+                      aria-hidden
+                    >
+                      <defs>
+                        <linearGradient id="player-silh" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0" stopColor="#ffffff" stopOpacity="0.22" />
+                          <stop offset="1" stopColor="#ffffff" stopOpacity="0.06" />
+                        </linearGradient>
+                      </defs>
+                      <circle cx="50" cy="34" r="20" fill="url(#player-silh)" />
+                      <path
+                        d="M15 120 C15 86 30 66 50 66 C70 66 85 86 85 120 Z"
+                        fill="url(#player-silh)"
+                      />
+                    </svg>
+                  )}
                 </div>
 
-                <div className={styles.attrs}>
-                  <div className={styles.attr}>
-                    <span>Age</span>
-                    <b>{currentPlayer.age ?? "—"}</b>
-                  </div>
-                  <div className={styles.attr}>
-                    <span>Skill</span>
-                    <b>{skill}</b>
-                  </div>
-                  <div className={styles.attr}>
-                    <span>Batting Style</span>
-                    <b>{battingStyle}</b>
-                  </div>
-                  <div className={styles.attr}>
-                    <span>Bowling Style</span>
-                    <b>{bowlingStyle}</b>
-                  </div>
-                </div>
+                <div className={styles.profileBody}>
+                  <span className={styles.profileEy}>Player Profile</span>
+                  <h1 className={styles.profileName}>{currentPlayer.full_name}</h1>
 
-                {currentPlayer.stats.length > 0 && (
-                  <div className={styles.stats}>
-                    {currentPlayer.stats.map((s) => (
-                      <div key={s.label} className={styles.stat}>
-                        <span>{s.label}</span>
-                        <b>{s.value}</b>
-                      </div>
+                  <div className={styles.chips}>
+                    {currentPlayer.assigned_category && (
+                      <span className={`${styles.chip} ${styles.chipCat}`}>
+                        {currentPlayer.assigned_category}
+                      </span>
+                    )}
+                    {(currentPlayer.roles.length > 0
+                      ? currentPlayer.roles
+                      : currentPlayer.role
+                        ? [currentPlayer.role]
+                        : []
+                    ).map((r) => (
+                      <span key={r} className={styles.chip}>
+                        {r}
+                      </span>
                     ))}
                   </div>
-                )}
-              </div>
-            </section>
-          ) : (
-            <section className={styles.waiting}>
-              <span className={styles.waitingTitle}>
-                {state.status === "completed"
-                  ? "Auction Complete"
-                  : state.status === "setup"
-                    ? "Auction Not Started"
-                    : "Waiting for Next Player"}
-              </span>
-              {state.status !== "completed" && (
-                <span className={styles.waitingSub}>
-                  The auctioneer will bring the next player up shortly.
+
+                  <div className={styles.attrs}>
+                    <div className={styles.attr}>
+                      <span>Age</span>
+                      <b>{currentPlayer.age ?? "—"}</b>
+                    </div>
+                    <div className={styles.attr}>
+                      <span>Skill</span>
+                      <b>{skill}</b>
+                    </div>
+                    <div className={styles.attr}>
+                      <span>Batting Style</span>
+                      <b>{battingStyle}</b>
+                    </div>
+                    <div className={styles.attr}>
+                      <span>Bowling Style</span>
+                      <b>{bowlingStyle}</b>
+                    </div>
+                  </div>
+
+                  {currentPlayer.stats.length > 0 && (
+                    <div className={styles.stats}>
+                      {currentPlayer.stats.map((s) => (
+                        <div key={s.label} className={styles.stat}>
+                          <span>{s.label}</span>
+                          <b>{s.value}</b>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </section>
+            ) : (
+              <section className={styles.waiting}>
+                <span className={styles.waitingTitle}>
+                  {state.status === "completed"
+                    ? "Auction Complete"
+                    : state.status === "setup"
+                      ? "Auction Not Started"
+                      : "Waiting for Next Player"}
                 </span>
-              )}
-            </section>
-          )}
+                {state.status !== "completed" && (
+                  <span className={styles.waitingSub}>
+                    The auctioneer will bring the next player up shortly.
+                  </span>
+                )}
+              </section>
+            )}
 
-          {/* ---- Current bid / result strip (right-aligned) ---- */}
-          {currentPlayer && <BidStrip result={result} bid={currentBid} />}
+            {/* ---- Current bid / result card (right column) ---- */}
+            {currentPlayer && <BidCard result={result} bid={currentBid} />}
 
-          {/* ---- Bottom: recently sold + purse board ---- */}
-          <div className={styles.bottom}>
+            {/* ---- Recently sold feed (under profile) ---- */}
             <section className={styles.soldstrip}>
-              <span className={styles.soldstripLbl}>
-                Recently
-                <br />
-                Sold
-              </span>
+              <span className={styles.soldstripLbl}>Recently Sold</span>
               <div className={styles.soldstripFeed}>
                 {recentSales.length === 0 ? (
                   <span className={styles.soldEmpty}>No sales yet</span>
@@ -271,69 +318,68 @@ export function AuctionDisplay({
                 )}
               </div>
             </section>
+          </div>
 
-            <section className={styles.purse}>
-              <div className={styles.purseHead}>
-                <span className={styles.purseTitle}>Purse Board</span>
-                <span className={styles.purseMeta}>
-                  {franchises.length} Teams · Remaining Purse · Squad to Max {squadMax}
+          {/* ---- Team purse board ---- */}
+          <section className={styles.purse}>
+            <div className={styles.purseHead}>
+              <div className={styles.purseBanner}>
+                <span className={styles.chev}>
+                  <i /><i /><i />
+                </span>
+                Team Purse Board
+                <span className={styles.chev}>
+                  <i /><i /><i />
                 </span>
               </div>
-              <div className={styles.pgrid}>
-                {franchises.map((f) => {
-                  const crest = crestFor(f.short_code);
-                  const lead = f.id === highlightId;
-                  return (
-                    <div
-                      key={f.id}
-                      className={`${styles.pcard} ${lead ? styles.pcardLead : ""}`}
-                    >
-                      <div className={styles.pcardTop}>
-                        {crest && <img className={styles.pcardCrest} src={crest} alt="" aria-hidden />}
-                        <span className={styles.pcardName}>{f.name}</span>
-                      </div>
-                      <div className={styles.pcardRow}>
-                        <span className={styles.pcardPurse}>
-                          🪙 {formatMoney(f.purse_remaining)}
-                        </span>
-                        <span className={styles.pcardSq}>
-                          Squad {f.squadCount}/{squadMax}
-                        </span>
-                      </div>
-                      <div className={styles.pcardDots}>
-                        {Array.from({ length: squadMax }).map((_, i) => (
-                          <i key={i} className={i < f.squadCount ? styles.on : undefined} />
-                        ))}
-                      </div>
+              <span className={styles.purseMeta}>
+                {franchises.length} Teams – Remaining Purse – Squad to Max {squadMax}
+              </span>
+            </div>
+            <div className={styles.pgrid}>
+              {franchises.map((f) => {
+                const crest = crestFor(f.short_code);
+                const lead = f.id === highlightId;
+                return (
+                  <div
+                    key={f.id}
+                    className={`${styles.pcard} ${lead ? styles.pcardLead : ""}`}
+                  >
+                    <div className={styles.pcardTop}>
+                      {crest && <img className={styles.pcardCrest} src={crest} alt="" aria-hidden />}
+                      <span className={styles.pcardName}>{f.name}</span>
                     </div>
-                  );
-                })}
+                    <div className={styles.pcardRow}>
+                      <span className={styles.pcardPurse}>
+                        🪙 {formatMoney(f.purse_remaining)}
+                      </span>
+                      <span className={styles.pcardSq}>
+                        Squad {f.squadCount}/{squadMax}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* ---- Official partners strip: logos only (hidden until sponsors added) ---- */}
+          {stripSponsors.length > 0 && (
+            <section className={styles.sponsors}>
+              <span className={styles.sponsorsLbl}>
+                Official
+                <br />
+                Partners
+              </span>
+              <div className={styles.sponsorsRow}>
+                {stripSponsors.map((s) => (
+                  <span key={s.id} className={styles.sponPill}>
+                    <img src={s.logo_url!} alt={s.name} />
+                  </span>
+                ))}
               </div>
             </section>
-
-            {/* ---- Sponsor strip: logos only, no tier labels ---- */}
-            {stripSponsors.length > 0 && (
-              <section className={styles.sponsors}>
-                <div className={styles.sponsorsRow}>
-                  {stripSponsors.map((s) => {
-                    // CricVideos' logo is dark-on-transparent — give it a white
-                    // plate so it reads against the dark strip.
-                    const light = /cricvideos/i.test(s.logo_url ?? "");
-                    return (
-                      <span
-                        key={s.id}
-                        className={`${styles.sponPill} ${styles.sponPillMedia}${
-                          light ? ` ${styles.sponPillLight}` : ""
-                        }`}
-                      >
-                        <img src={s.logo_url!} alt={s.name} />
-                      </span>
-                    );
-                  })}
-                </div>
-              </section>
-            )}
-          </div>
+          )}
         </div>
 
         {/* Confetti + "SOLD!" celebration whenever a player is sold. */}
@@ -351,55 +397,67 @@ export function AuctionDisplay({
   );
 }
 
-/** Right-aligned strip showing the live bid, or the SOLD/UNSOLD result. */
-function BidStrip({ result, bid }: { result: SaleResult; bid: CurrentBid }) {
+/** Current-bid card: gold "CURRENT BID" tab, big value, and the highest bidder. */
+function BidCard({ result, bid }: { result: SaleResult; bid: CurrentBid }) {
+  // SOLD
   if (result.status === "sold") {
     const crest = crestFor(result.franchise_short_code ?? null);
     return (
       <section className={`${styles.bidbar} ${styles.bidbarSold}`}>
-        <div className={styles.bidbarAmt}>
-          <span className={styles.bidbarLbl}>{result.via_rtm ? "Sold · RTM" : "Sold"}</span>
+        <span className={styles.bidbarTab}>{result.via_rtm ? "Sold · RTM" : "Sold"}</span>
+        <div className={styles.bidbarBody}>
           <span className={`${styles.bidbarVal} ${styles.bidbarValSold}`}>
             🪙 {formatMoney(result.amount)}
           </span>
-        </div>
-        <div className={styles.bidbarTeam}>
-          {crest && <img src={crest} alt="" aria-hidden />}
-          <span className={styles.bidbarName}>{result.franchise_name ?? "—"}</span>
-          {result.via_rtm && <span className={styles.rtmTag}>RTM</span>}
+          <div className={styles.bidderTeam}>
+            {crest && <img src={crest} alt="" aria-hidden />}
+            <span className={styles.bidderName}>{result.franchise_name ?? "—"}</span>
+            {result.via_rtm && <span className={styles.rtmTag}>RTM</span>}
+          </div>
         </div>
       </section>
     );
   }
 
+  // UNSOLD
   if (result.status === "unsold") {
     return (
       <section className={`${styles.bidbar} ${styles.bidbarUnsold}`}>
-        <span className={`${styles.bidbarStatus} ${styles.statusUnsold}`}>Unsold</span>
-      </section>
-    );
-  }
-
-  if (bid.amount != null) {
-    const crest = crestFor(bid.franchise_short_code ?? null);
-    return (
-      <section className={styles.bidbar}>
-        <div className={styles.bidbarAmt}>
-          <span className={styles.bidbarLbl}>Current Bid</span>
-          <span className={styles.bidbarVal}>🪙 {formatMoney(bid.amount)}</span>
-        </div>
-        <div className={styles.bidbarTeam}>
-          {crest && <img src={crest} alt="" aria-hidden />}
-          <span className={styles.bidbarName}>{bid.franchise_name ?? "—"}</span>
+        <span className={styles.bidbarTab}>Result</span>
+        <div className={styles.bidbarBody}>
+          <span className={`${styles.bidbarVal} ${styles.bidbarValUnsold}`}>Unsold</span>
         </div>
       </section>
     );
   }
 
-  // Player on the block, no bids yet.
+  // LIVE BID
   return (
     <section className={styles.bidbar}>
-      <span className={styles.bidbarStatus}>Awaiting Bids</span>
+      <span className={styles.bidbarTab}>Current Bid</span>
+      <div className={styles.bidbarBody}>
+        <span className={styles.bidbarVal}>
+          {bid.amount != null ? `🪙 ${formatMoney(bid.amount)}` : "—"}
+        </span>
+        {bid.amount != null ? (
+          <div className={styles.bidder}>
+            <div className={styles.bidderTeam}>
+              {crestFor(bid.franchise_short_code ?? null) && (
+                <img src={crestFor(bid.franchise_short_code ?? null)!} alt="" aria-hidden />
+              )}
+              <span className={styles.bidderName}>{bid.franchise_name ?? "—"}</span>
+            </div>
+          </div>
+        ) : (
+          <div className={styles.bidder}>
+            <div className={styles.bidderPlaceholder}>
+              <Shield />
+              <span className={styles.bidderLbl}>Highest Bidder</span>
+            </div>
+            <span className={styles.bidderUnderline} />
+          </div>
+        )}
+      </div>
     </section>
   );
 }
