@@ -14,6 +14,18 @@ const SLATE = "#a9b3c9"; // muted text
 const CRIMSON = "#d62839"; // rejection accent (ball red)
 const PAGE_BG = "#f4f0e6"; // outer page background (cream)
 
+// Red + gold variant — matches the auction "SOLD" card (used by soldEmail only).
+const RED = "#4a0e13"; // deep maroon panel background
+const RED_SOFT = "#5f141b"; // insets / callouts on red
+const RED_MUTED = "#e6c7a3"; // muted text on red (warm tan)
+
+type ShellTheme = "navy" | "red";
+function palette(theme: ShellTheme) {
+  return theme === "red"
+    ? { bg: RED, soft: RED_SOFT, muted: RED_MUTED, border: "rgba(212,175,55,0.45)" }
+    : { bg: NAVY, soft: NAVY_SOFT, muted: SLATE, border: "#d7dee8" };
+}
+
 /** Hidden inbox-preview text (shows next to the subject in most clients). */
 function preheader(text: string): string {
   return `<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;height:0;width:0;">${escapeHtml(
@@ -24,17 +36,18 @@ function preheader(text: string): string {
 function shell(
   heading: string,
   bodyHtml: string,
-  opts: { preview?: string } = {},
+  opts: { preview?: string; theme?: ShellTheme } = {},
 ): string {
+  const t = palette(opts.theme ?? "navy");
   return `
   ${opts.preview ? preheader(opts.preview) : ""}
   <div style="margin:0;padding:24px;background:${PAGE_BG};font-family:Arial,Helvetica,sans-serif;">
-    <div style="max-width:560px;margin:0 auto;background:${NAVY};border-radius:14px;overflow:hidden;border:1px solid #d7dee8;">
+    <div style="max-width:560px;margin:0 auto;background:${t.bg};border-radius:14px;overflow:hidden;border:1px solid ${t.border};">
       <!-- Header / brand lockup -->
       <div style="padding:26px 32px;border-bottom:1px solid rgba(255,255,255,0.08);">
         <img src="cid:${BRAND_LOGO_CID}" alt="${site.shortName}" height="40" style="height:40px;width:auto;vertical-align:middle;display:inline-block;" />
         <span style="color:${CREAM};font-weight:bold;letter-spacing:2px;font-size:16px;margin-left:12px;vertical-align:middle;">${site.shortName}</span>
-        <span style="color:${SLATE};font-size:11px;letter-spacing:2px;margin-left:8px;vertical-align:middle;">${site.season.toUpperCase()}</span>
+        <span style="color:${t.muted};font-size:11px;letter-spacing:2px;margin-left:8px;vertical-align:middle;">${site.season.toUpperCase()}</span>
       </div>
       <!-- Gold rule -->
       <div style="height:3px;background:${GOLD};"></div>
@@ -44,7 +57,7 @@ function shell(
         <div style="color:${CREAM};font-size:15px;line-height:1.6;">${bodyHtml}</div>
       </div>
       <!-- Footer -->
-      <div style="padding:20px 32px;border-top:1px solid rgba(255,255,255,0.08);color:${SLATE};font-size:12px;line-height:1.5;">
+      <div style="padding:20px 32px;border-top:1px solid rgba(255,255,255,0.08);color:${t.muted};font-size:12px;line-height:1.5;">
         ${site.name} &middot; ${site.season}<br/>
         ${site.venue.full}
       </div>
@@ -223,18 +236,19 @@ export function soldEmail(
        <strong style="color:${GOLD};">sold in the ${site.name} ${site.season} auction</strong>!</p>
        ${
          teamName
-           ? `<div style="margin:0 0 18px;padding:14px 18px;background:${NAVY_SOFT};border-left:3px solid ${GOLD};border-radius:6px;">
-                <span style="color:${SLATE};font-size:12px;letter-spacing:1px;text-transform:uppercase;">Your franchise</span><br/>
+           ? `<div style="margin:0 0 18px;padding:14px 18px;background:${RED_SOFT};border-left:3px solid ${GOLD};border-radius:6px;">
+                <span style="color:${RED_MUTED};font-size:12px;letter-spacing:1px;text-transform:uppercase;">Your franchise</span><br/>
                 <strong style="color:${CREAM};font-size:18px;">${escapeHtml(teamName)}</strong>
               </div>`
            : ""
        }
        <p style="margin:0 0 14px;">Your new team will be in touch about next steps. Keep an eye on your
        phone and inbox &mdash; squad details and fixtures follow soon.</p>
-       <p style="margin:0;color:${SLATE};">See you on the pitch &mdash; ${site.venue.name}${
+       <p style="margin:0;color:${RED_MUTED};">See you on the pitch &mdash; ${site.venue.name}${
          site.venue.city ? `, ${site.venue.city}` : ""
        }.</p>`,
       {
+        theme: "red",
         preview: `You've been picked in the ${site.shortName} ${site.season} auction${
           teamName ? ` by ${teamName}` : ""
         }!`,
