@@ -15,7 +15,7 @@ import { uploadPublicObject, publicObjectUrl, publicStorageConfigured } from "@/
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req: Request) {
   const supabase = await createClient();
   const { data: isStaff } = await supabase.rpc("is_auction_staff");
   if (!isStaff) {
@@ -29,18 +29,48 @@ export async function GET() {
     );
   }
 
+  const url = new URL(req.url);
+  const q = url.searchParams;
+
   try {
+    // Default to a REAL approved player (with a photo) so the diagnostic card
+    // shows real data; override any field via query params.
+    let name = q.get("name");
+    let photoUrl = q.get("photo");
+    let category = q.get("category");
+    if (!name) {
+      const { data: player } = await supabase
+        .from("players")
+        .select("full_name, photo_url, assigned_category")
+        .eq("status", "approved")
+        .not("photo_url", "is", null)
+        .order("full_name", { ascending: true })
+        .limit(1)
+        .maybeSingle();
+      if (player) {
+        name = player.full_name;
+        photoUrl = player.photo_url;
+        category = player.assigned_category;
+      }
+    }
+
     const png = await renderSoldCardPng({
-      playerName: "Test Player",
-      photoUrl: null,
-      category: "Category B",
-      teamName: "Delhi Falcons",
-      teamShortCode: "DF",
-      price: 225000,
+      playerName: name ?? "Test Player",
+      photoUrl,
+      category,
+      teamName: q.get("team_name") ?? "Delhi Falcons",
+      teamShortCode: q.get("team") ?? "DF",
+      price: Number(q.get("price") ?? "225000"),
     });
     const key = "auction-cards/_diagnostic.png";
     await uploadPublicObject({ key, bytes: png, contentType: "image/png" });
-    return Response.json({ ok: true, bytes: png.byteLength, url: publicObjectUrl(key) });
+    return Response.json({
+      ok: true,
+      player: name,
+      hasPhoto: Boolean(photoUrl),
+      bytes: png.byteLength,
+      url: publicObjectUrl(key),
+    });
   } catch (e) {
     return Response.json({ ok: false, error: String(e instanceof Error ? e.message : e) }, { status: 500 });
   }
