@@ -25,10 +25,14 @@ export async function GET(req: Request) {
     viaRtm: url.searchParams.get("rtm") === "1",
   });
 
+  // Set Content-Length explicitly: some media fetchers (e.g. WhatsApp via
+  // Chatflow) reject a media URL that streams without it. Also allow caching so
+  // the full response is buffered with a known length rather than chunked.
   return new Response(new Uint8Array(png), {
     headers: {
       "content-type": "image/png",
-      "cache-control": "no-store",
+      "content-length": String(png.byteLength),
+      "cache-control": "public, max-age=3600",
     },
   });
 }
