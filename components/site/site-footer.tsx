@@ -3,7 +3,6 @@ import Image from "next/image";
 import { ArrowUp } from "lucide-react";
 import { site } from "@/lib/site";
 import { leagueConfig } from "@/lib/league.config";
-import { isDateOnly } from "@/lib/key-dates";
 import { BallGlyph } from "@/components/site/primitives";
 import {
   InstagramIcon,
@@ -43,44 +42,15 @@ function socialList() {
   ].filter((x) => x.href);
 }
 
-/** "SAT 24 JAN \ 09:00" IST line for the next key date. */
-function nextLine(iso: string | null): string | null {
-  if (!iso) return null;
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return null;
-  const day = d
-    .toLocaleDateString("en-IN", {
-      weekday: "short",
-      day: "2-digit",
-      month: "short",
-      timeZone: "Asia/Kolkata",
-    })
-    .toUpperCase();
-  if (isDateOnly(iso)) return day;
-  const time = d.toLocaleTimeString("en-IN", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-    timeZone: "Asia/Kolkata",
-  });
-  return `${day} \\ ${time}`;
-}
-
 export function SiteFooter({
-  nextDateIso,
   showFixtures = false,
   registrationOpen = true,
-  auctionDate = null,
 }: {
-  nextDateIso?: string | null;
   showFixtures?: boolean;
   registrationOpen?: boolean;
-  /** Long-form date of the upcoming auction, e.g. "Saturday, 9 January 2027". */
-  auctionDate?: string | null;
 }) {
   const linkCols = footerLinks(showFixtures, registrationOpen);
   const socials = socialList();
-  const next = nextLine(nextDateIso ?? null);
   const venue = site.venue.full !== "Venue to be announced" ? site.venue.full : null;
   const contacts = leagueConfig.contacts;
 
@@ -130,19 +100,8 @@ export function SiteFooter({
             ))}
           </nav>
 
-          {/* Centre — next date + address */}
+          {/* Centre — address + contacts */}
           <div className="flex flex-col items-start gap-2 md:items-center md:text-center">
-            {auctionDate ? (
-              <p className="font-display text-lg font-semibold tracking-tight text-white">
-                Player auction: {auctionDate}
-              </p>
-            ) : (
-              next && (
-                <p className="font-display text-lg font-semibold tracking-tight text-white">
-                  {next}
-                </p>
-              )
-            )}
             {venue && <p className="max-w-xs text-sm text-white/60">{venue}</p>}
             {contacts.length > 0 && (
               <div className="mt-2 flex flex-col gap-4 md:items-center">
