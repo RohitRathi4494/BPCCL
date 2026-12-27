@@ -7,6 +7,7 @@ import { getPublicFranchises } from "@/lib/queries/franchises";
 import { getLeagueSettings } from "@/lib/queries/settings";
 import { FRANCHISE_META, initialsOf, type FranchiseMeta } from "@/lib/franchises";
 import { site } from "@/lib/site";
+import { upcomingAuction } from "@/lib/key-dates";
 
 export const metadata: Metadata = {
   title: "Franchises",
@@ -33,6 +34,7 @@ export default async function FranchisesPage() {
     getLeagueSettings(),
   ]);
   const count = settings?.franchise_count ?? franchises.length;
+  const auction = upcomingAuction(settings?.auction_day_at);
 
   return (
     <>
@@ -47,7 +49,7 @@ export default async function FranchisesPage() {
           </h1>
           <p className="mt-5 max-w-2xl text-lg text-foreground/85">
             {count} teams. One title. Every franchise builds its squad at the
-            live auction, then battles it out at {site.venue.full}. Here&apos;s
+            live auction{auction ? ` on ${auction.long}` : ""}, then battles it out at {site.venue.full}. Here&apos;s
             the line-up.
           </p>
 

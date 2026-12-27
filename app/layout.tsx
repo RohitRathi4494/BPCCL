@@ -5,7 +5,7 @@ import { OrganizationJsonLd } from "@/components/site/structured-data";
 import "./globals.css";
 
 const SITE_TITLE = `${site.shortName} | ${site.name}`;
-const SITE_DESCRIPTION = `${site.name} ${site.season} — ${site.tagline}. Corporate professionals, a live player auction, real teams. Register to play.`;
+const SITE_DESCRIPTION = `${site.name} ${site.season} — ${site.tagline}. Corporate professionals, a live player auction, real teams.`;
 
 // Display + headings — Archivo (heavy grotesk; includes the width axis for the
 // editorial wordmarks).

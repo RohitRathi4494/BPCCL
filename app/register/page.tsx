@@ -8,6 +8,7 @@ import { CountdownChip } from "@/components/site/countdown-chip";
 import { WhatsAppIcon } from "@/components/site/social-icons";
 import { getLeagueSettings } from "@/lib/queries/settings";
 import { MIN_AGE, DEFAULT_REGISTRATION_FEE, DEFAULT_UPI_ID, DEFAULT_UPI_QR_URL } from "@/lib/registration";
+import { isRegistrationOpen, upcomingAuction } from "@/lib/key-dates";
 import { site } from "@/lib/site";
 import { leagueConfig } from "@/lib/league.config";
 
@@ -34,7 +35,8 @@ export default async function RegisterPage() {
   const settings = await getLeagueSettings();
   const fee = settings?.registration_fee ?? DEFAULT_REGISTRATION_FEE;
   const feeText = new Intl.NumberFormat("en-IN").format(fee);
-  const registrationOpen = settings?.registration_open !== false;
+  const registrationOpen = isRegistrationOpen(settings);
+  const auction = upcomingAuction(settings?.auction_day_at);
   const closesAt = settings?.registration_closes_at ?? null;
 
   return (
@@ -56,12 +58,13 @@ export default async function RegisterPage() {
         <div>
           <h1 className="editorial-heading text-3xl text-white sm:text-4xl">Season 01 Player Registration</h1>
           <p className="mt-3 text-sm text-white/65">
-            Corporate professionals, a real player auction, real teams. No account
-            needed — register in a few steps.
+            {registrationOpen
+              ? "Corporate professionals, a real player auction, real teams. No account needed — register in a few steps."
+              : `Registrations for ${site.season} are now closed.`}
           </p>
         </div>
 
-        <div className="flex flex-col gap-3">
+        {registrationOpen && <div className="flex flex-col gap-3">
           <div className="flex items-end justify-between rounded-xl border border-white/12 bg-white/5 p-4">
             <div>
               <span className="text-[11px] font-semibold tracking-wide text-white/50 uppercase">Registration fee</span>
@@ -74,12 +77,12 @@ export default async function RegisterPage() {
             by a franchise in the auction, a further selection fee of{" "}
             <span className="font-semibold text-white">₹3,000</span> is payable.
           </p>
-          {registrationOpen && closesAt && (
+          {closesAt && (
             <CountdownChip target={closesAt} label="Closes in" className="self-start" />
           )}
-        </div>
+        </div>}
 
-        <div>
+        {registrationOpen && <div>
           <span className="text-[11px] font-semibold tracking-wide text-white/50 uppercase">Keep these ready</span>
           <ul className="mt-3 flex flex-col gap-2.5">
             {checklist.map((c) => (
@@ -91,7 +94,7 @@ export default async function RegisterPage() {
               </li>
             ))}
           </ul>
-        </div>
+        </div>}
 
         {leagueConfig.supportWhatsApp && (
           <a href={leagueConfig.supportWhatsApp} target="_blank" rel="noopener noreferrer" className="mt-auto inline-flex w-fit items-center gap-2 rounded-full border border-white/20 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:border-gold-400 hover:text-gold-400">
@@ -111,8 +114,15 @@ export default async function RegisterPage() {
             <div className="flex flex-col items-start gap-5 rounded-2xl border border-navy-900/10 bg-white p-8 sm:p-12">
               <h2 className="editorial-heading text-3xl text-navy-900">Registrations are closed</h2>
               <p className="text-muted-ink">
-                Registration and the player auction are complete. Head over to the
-                franchises to see every team&apos;s line-up for {site.season}.
+                Thank you to everyone who registered for {site.season}.{" "}
+                {auction ? (
+                  <>
+                    The player auction is on{" "}
+                    <span className="font-semibold text-navy-900">{auction.long}</span>.
+                  </>
+                ) : (
+                  <>Head over to the franchises to see the teams.</>
+                )}
               </p>
               <Link href="/franchises" className="inline-flex items-center gap-1.5 rounded-full bg-navy-950 px-6 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-90">
                 View Teams <ArrowUpRight className="size-4" />

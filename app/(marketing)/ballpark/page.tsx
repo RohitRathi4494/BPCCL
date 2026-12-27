@@ -21,11 +21,13 @@ import { publicStorageConfigured, publicObjectUrl } from "@/lib/storage";
 import { whatsappLink, telLink, mapsEmbedSrc } from "@/lib/ground/contact";
 import { leagueConfig } from "@/lib/league.config";
 import { site } from "@/lib/site";
+import { isRegistrationOpen } from "@/lib/key-dates";
 
 // ISR: venue content (ground media/facts/clients/reels + settings) changes
 // rarely and the admin Venue & Showcase actions call revalidatePath("/ballpark")
-// on every edit, so a long window is safe.
-export const revalidate = 3600;
+// on every edit. The window is 5 minutes (not longer) because the header, footer
+// and CTAs follow the registration deadline.
+export const revalidate = 300;
 
 const DEFAULT_TAGLINE = "Where international cricketers train. Now it's your turn.";
 const BOOK_MESSAGE = "Hi, I'd like to enquire about booking BallPark.";
@@ -67,6 +69,7 @@ export default async function BallparkPage() {
     getVisibleReels(),
   ]);
 
+  const registrationOpen = isRegistrationOpen(settings);
   const tagline = settings?.ground_tagline?.trim() || DEFAULT_TAGLINE;
   const groundName = settings?.ground_name?.trim() || null;
   const address = settings?.ground_address?.trim() || null;
@@ -131,8 +134,8 @@ export default async function BallparkPage() {
           </h1>
           <p className="mt-4 max-w-xl text-lg text-white/85">{tagline}</p>
           <div className="mt-7 flex flex-wrap gap-3">
-            <RollButton href="/register" variant="gold">
-              Register for BPCCL
+            <RollButton href={registrationOpen ? "/register" : "/franchises"} variant="gold">
+              {registrationOpen ? "Register for BPCCL" : "Meet the Franchises"}
             </RollButton>
             {bookHref && (
               <RollButton href={bookHref} variant="outline-dark">
@@ -284,8 +287,12 @@ export default async function BallparkPage() {
           <h2 className="editorial-heading max-w-xl text-4xl text-navy-950 sm:text-5xl">
             Play where the pros practice.
           </h2>
-          <RollButton href="/register" variant="navy" className="shrink-0">
-            Register Now
+          <RollButton
+            href={registrationOpen ? "/register" : "/franchises"}
+            variant="navy"
+            className="shrink-0"
+          >
+            {registrationOpen ? "Register Now" : "Meet the Franchises"}
           </RollButton>
         </div>
       </section>

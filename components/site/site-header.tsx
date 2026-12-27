@@ -51,12 +51,27 @@ function Wordmark({ className }: { className?: string }) {
   );
 }
 
-export function SiteHeader({ showFixtures = false }: { showFixtures?: boolean }) {
+export function SiteHeader({
+  showFixtures = false,
+  registrationOpen = true,
+  auctionLabel = null,
+}: {
+  showFixtures?: boolean;
+  registrationOpen?: boolean;
+  /** e.g. "Auction · 9 Jan" — replaces the Register button once closed. */
+  auctionLabel?: string | null;
+}) {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const nav: NavItem[] = showFixtures
     ? [...BASE_NAV, { label: "Fixtures", href: "/fixtures" }]
     : BASE_NAV;
+  // Register while open; then point at the auction date; then no button at all.
+  const cta = registrationOpen
+    ? { href: "/register", label: "Register", mobileLabel: "Register Now" }
+    : auctionLabel
+      ? { href: "/#dates", label: auctionLabel, mobileLabel: auctionLabel }
+      : null;
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24);
@@ -108,17 +123,17 @@ export function SiteHeader({ showFixtures = false }: { showFixtures?: boolean })
           >
             Franchise Login
           </Link> */}
-          <Link
-            href="/register"
+          {cta && <Link
+            href={cta.href}
             className="roll-btn group inline-flex items-center rounded-full bg-gold-400 px-5 py-2 text-sm font-semibold uppercase tracking-wide text-navy-950"
           >
             <span className="roll-clip">
               <span className="roll-track">
-                <span>Register</span>
-                <span aria-hidden>Register</span>
+                <span>{cta.label}</span>
+                <span aria-hidden>{cta.label}</span>
               </span>
             </span>
-          </Link>
+          </Link>}
         </div>
 
         <button
@@ -164,13 +179,13 @@ export function SiteHeader({ showFixtures = false }: { showFixtures?: boolean })
           ))}
         </nav>
         <div className="mt-8 flex flex-col gap-3 px-5">
-          <Link
-            href="/register"
+          {cta && <Link
+            href={cta.href}
             onClick={() => setOpen(false)}
             className="inline-flex items-center justify-center rounded-full bg-gold-400 px-6 py-3.5 text-sm font-semibold uppercase tracking-wide text-navy-950"
           >
-            Register Now
-          </Link>
+            {cta.mobileLabel}
+          </Link>}
           {/* "Franchise Login" is hidden until franchises are provisioned in the
               portal — restore once franchise accounts exist. */}
           {/* <Link

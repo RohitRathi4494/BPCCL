@@ -43,6 +43,9 @@ live in the single-row **`league_settings`** table and are admin-editable. Curre
 (set in the baseline migration + admin portal; change before going live):
 
 - **Franchises:** `[N]` — placeholder **8** (`Team 1`…`Team N`, short codes `T1`…`TN`).
+- **Key dates:** registration closes 27 Dec 2026 10 PM IST (`registration_closes_at`, auto-enforced along
+  with `registration_open` by `lib/key-dates.ts`); auction 9 Jan 2027 (`auction_day_at`; midnight IST = date
+  only, time not announced).
 - **Registration fee:** `[amount]` — placeholder **0** (set the real fee).
 - **Season label:** Season 1. **Season dates:** NULL until announced.
 - **Auction currency:** mock/virtual purse only — no real money in the auction.

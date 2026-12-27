@@ -3,6 +3,7 @@ import Image from "next/image";
 import { ArrowUp } from "lucide-react";
 import { site } from "@/lib/site";
 import { leagueConfig } from "@/lib/league.config";
+import { isDateOnly } from "@/lib/key-dates";
 import { BallGlyph } from "@/components/site/primitives";
 import {
   InstagramIcon,
@@ -17,10 +18,10 @@ const TAGLINE_LEAD =
   TAGLINE_PARTS.length > 1 ? TAGLINE_PARTS.slice(0, -1).join(" ") : "";
 const TAGLINE_TAIL = TAGLINE_PARTS[TAGLINE_PARTS.length - 1] ?? site.tagline;
 
-function footerLinks(showFixtures: boolean) {
+function footerLinks(showFixtures: boolean, registrationOpen: boolean) {
   return [
     { label: "Home", href: "/" },
-    { label: "Register", href: "/register" },
+    ...(registrationOpen ? [{ label: "Register", href: "/register" }] : []),
     { label: "Venue", href: "/ballpark" },
     // "Franchises" is hidden until squad data is available — restore once the
     // auction has run and teams are published.
@@ -55,6 +56,7 @@ function nextLine(iso: string | null): string | null {
       timeZone: "Asia/Kolkata",
     })
     .toUpperCase();
+  if (isDateOnly(iso)) return day;
   const time = d.toLocaleTimeString("en-IN", {
     hour: "2-digit",
     minute: "2-digit",
@@ -67,11 +69,16 @@ function nextLine(iso: string | null): string | null {
 export function SiteFooter({
   nextDateIso,
   showFixtures = false,
+  registrationOpen = true,
+  auctionDate = null,
 }: {
   nextDateIso?: string | null;
   showFixtures?: boolean;
+  registrationOpen?: boolean;
+  /** Long-form date of the upcoming auction, e.g. "Saturday, 9 January 2027". */
+  auctionDate?: string | null;
 }) {
-  const linkCols = footerLinks(showFixtures);
+  const linkCols = footerLinks(showFixtures, registrationOpen);
   const socials = socialList();
   const next = nextLine(nextDateIso ?? null);
   const venue = site.venue.full !== "Venue to be announced" ? site.venue.full : null;
@@ -125,10 +132,16 @@ export function SiteFooter({
 
           {/* Centre — next date + address */}
           <div className="flex flex-col items-start gap-2 md:items-center md:text-center">
-            {next && (
+            {auctionDate ? (
               <p className="font-display text-lg font-semibold tracking-tight text-white">
-                {next}
+                Player auction: {auctionDate}
               </p>
+            ) : (
+              next && (
+                <p className="font-display text-lg font-semibold tracking-tight text-white">
+                  {next}
+                </p>
+              )
             )}
             {venue && <p className="max-w-xs text-sm text-white/60">{venue}</p>}
             {contacts.length > 0 && (

@@ -1,5 +1,6 @@
 import { getSiteUrl, site } from "@/lib/site";
 import { leagueConfig } from "@/lib/league.config";
+import { isDateOnly, istDate } from "@/lib/key-dates";
 import type { LeagueSettings } from "@/lib/types";
 
 /**
@@ -108,7 +109,9 @@ export function SeasonEventsJsonLd({
   const registrationId = `${base}/#registration`;
 
   const regCloses = settings?.registration_closes_at ?? null;
-  const auctionAt = settings?.auction_day_at ?? null;
+  const auctionDay = settings?.auction_day_at ?? null;
+  // Date-only in the markup until a start time is announced.
+  const auctionAt = auctionDay && isDateOnly(auctionDay) ? istDate(auctionDay) : auctionDay;
   const seasonStarts = settings?.season_starts_at ?? null;
 
   // Registration: an online form that closes on a deadline.

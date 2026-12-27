@@ -36,15 +36,17 @@ import {
 } from "@/components/site/primitives";
 import { site } from "@/lib/site";
 import { leagueConfig } from "@/lib/league.config";
+import { isDateOnly, isRegistrationOpen, upcomingAuction } from "@/lib/key-dates";
 
-// ISR: statically render the home page and refresh it every 5 minutes. All data
+// ISR: statically render the home page and refresh it every minute, so the
+// open/closed state flips promptly at the registration deadline. All data
 // here is read through the cookie-free public client (createPublicClient), so
 // the route is no longer forced dynamic. Admin edits to home content (ground
 // media/facts/clients/faqs, reels) call revalidatePath("/") for instant refresh;
 // settings/fees/dates edited directly in Supabase propagate within this window.
-export const revalidate = 300;
+export const revalidate = 60;
 
-function fmtDateTime(iso: string | null): { day: string; time: string } | null {
+function fmtDateTime(iso: string | null): { day: string; time: string | null } | null {
   if (!iso) return null;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return null;
@@ -55,7 +57,7 @@ function fmtDateTime(iso: string | null): { day: string; time: string } | null {
       month: "short",
       timeZone: "Asia/Kolkata",
     }),
-    time: d.toLocaleTimeString("en-IN", {
+    time: isDateOnly(iso) ? null : d.toLocaleTimeString("en-IN", {
       hour: "2-digit",
       minute: "2-digit",
       hour12: true,
@@ -87,7 +89,8 @@ export default async function HomePage() {
     .select("id", { count: "exact", head: true });
   const registeredCount = approvedCount ?? 0;
 
-  const open = settings?.registration_open !== false;
+  const open = isRegistrationOpen(settings);
+  const auction = upcomingAuction(settings?.auction_day_at);
   const teamCount = settings?.franchise_count ?? franchises.length;
   // Split the tagline so the last sentence drops to its own hero line, e.g.
   // "One League. One Community." / "A Legacy in the Making." (config-driven).
@@ -98,12 +101,11 @@ export default async function HomePage() {
   const socials = leagueConfig.socials;
 
   const dates = [
-    { key: "reg", label: "Registration closes", iso: settings?.registration_closes_at ?? null },
+    { key: "reg", label: open ? "Registration closes" : "Registration closed", iso: settings?.registration_closes_at ?? null },
     { key: "auction", label: "Player auction", iso: settings?.auction_day_at ?? null },
     { key: "season", label: "Season starts", iso: settings?.season_starts_at ?? null },
   ].filter((d) => d.iso);
 
-  const nextDate = dates[0] ?? null;
   const auctionFmt = fmtDateTime(settings?.auction_day_at ?? null);
 
   // "How it works" stats — read from league_settings; a null/0 value is HIDDEN,
@@ -209,17 +211,41 @@ export default async function HomePage() {
                   <span className="text-sm">{site.venue.full}</span>
                 </p>
               )}
-              <div className="mt-8 flex flex-wrap items-center gap-3">
-                <RollButton href="/register" variant="gold">
-                  {open ? "Register Now" : "View Teams"}
-                </RollButton>
+              {(!open || auction) && (
+                <div className="mt-6 rounded-xl border border-gold-400/50 bg-navy-950/70 px-5 py-4 backdrop-blur">
+                  {!open && (
+                    <p className="font-heading text-lg font-semibold text-white">
+                      Registrations are now closed.
+                    </p>
+                  )}
+                  {auction && (
+                    <p className={`text-sm text-white/85 ${open ? "" : "mt-1"}`}>
+                      Player auction:{" "}
+                      <span className="font-semibold text-gold-400">{auction.long}</span>
+                    </p>
+                  )}
+                </div>
+              )}
+              <div className="mt-6 flex flex-wrap items-center gap-3">
+                {open && (
+                  <RollButton href="/register" variant="gold">
+                    Register Now
+                  </RollButton>
+                )}
                 {franchises.length > 0 && (
-                  <RollButton href="/franchises" variant="outline-dark">
+                  <RollButton href="/franchises" variant={open ? "outline-dark" : "gold"}>
                     Meet our Franchises
                   </RollButton>
                 )}
-                {open && nextDate && (
-                  <CountdownChip target={nextDate.iso} label="Closes in" />
+                {open ? (
+                  <CountdownChip
+                    target={settings?.registration_closes_at ?? null}
+                    label="Closes in"
+                  />
+                ) : (
+                  auction?.startsAt && (
+                    <CountdownChip target={auction.startsAt} label="Auction in" />
+                  )
                 )}
               </div>
             </div>
@@ -361,7 +387,9 @@ export default async function HomePage() {
                     title: "Register",
                     tag: "01",
                     chips: ["Join the League", ageRuleChip(settings), "Share CricHeroes"],
-                    body: "Fill the registration form, pay the fee, and submit your CricHeroes profile. No account needed.",
+                    body: open
+                      ? "Fill the registration form, pay the fee, and submit your CricHeroes profile. No account needed."
+                      : `Registrations for ${site.season} are now closed.`,
                   },
                   {
                     id: "categorise",
@@ -375,7 +403,9 @@ export default async function HomePage() {
                     title: "Player auction",
                     tag: "03",
                     chips: ["Live", "Owners bid", "Mock purse"],
-                    body: "All franchises bid to draft players into their squads on auction day.",
+                    body: auction
+                      ? `All franchises bid to draft players into their squads on ${auction.long}.`
+                      : "All franchises bid to draft players into their squads on auction day.",
                   },
                   {
                     id: "league",
@@ -410,7 +440,7 @@ export default async function HomePage() {
                 <GlassCaption className="absolute bottom-4 left-4">
                   <span className="eyebrow text-white/70">Auction Day</span>
                   <p className="font-display text-lg font-semibold">
-                    {auctionFmt.day} · {auctionFmt.time}
+                    {[auctionFmt.day, auctionFmt.time].filter(Boolean).join(" · ")}
                   </p>
                 </GlassCaption>
               </div>
@@ -450,7 +480,9 @@ export default async function HomePage() {
                       <span className="font-display text-base font-semibold text-navy-900">
                         {f?.day}
                       </span>
-                      <span className="text-sm text-muted-ink">{f?.time} IST</span>
+                      {f?.time && (
+                        <span className="text-sm text-muted-ink">{f.time} IST</span>
+                      )}
                     </div>
                     <a
                       href={icsHref(d.label, d.iso!)}
@@ -574,7 +606,7 @@ export default async function HomePage() {
           <h2 className="editorial-heading max-w-xl text-4xl text-navy-950 sm:text-5xl">
             Your company. Your colours. Your season.
           </h2>
-          <RollButton href="/register" variant="navy" className="shrink-0">
+          <RollButton href={open ? "/register" : "/franchises"} variant="navy" className="shrink-0">
             {open ? "Register Now" : "View Teams"}
           </RollButton>
         </div>

@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { site } from "@/lib/site";
+import { isDateOnly, istDate } from "@/lib/key-dates";
 
 /** Escape text for an iCalendar value. */
 function esc(s: string): string {
@@ -14,7 +15,8 @@ function stamp(d: Date): string {
 /**
  * Generate a downloadable .ics calendar event.
  *   /api/ics?title=Auction%20Day&date=2027-01-24T09:00:00%2B05:30
- * A 2-hour default duration is used. Invalid/missing params → 400.
+ * A 2-hour default duration is used; midnight IST (time not announced) makes an
+ * all-day event. Invalid/missing params → 400.
  */
 export function GET(req: NextRequest) {
   const title = req.nextUrl.searchParams.get("title")?.slice(0, 120) || `${site.shortName} event`;
@@ -26,6 +28,10 @@ export function GET(req: NextRequest) {
   const end = new Date(start.getTime() + 2 * 60 * 60 * 1000);
   const loc = site.venue.full !== "Venue to be announced" ? site.venue.full : "";
 
+  const allDay = isDateOnly(start.toISOString());
+  const nextDay = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+  const day = (d: Date) => istDate(d.toISOString()).replace(/-/g, "");
+
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
@@ -34,8 +40,8 @@ export function GET(req: NextRequest) {
     "BEGIN:VEVENT",
     `UID:${start.getTime()}-${Math.abs(hash(title))}@bpccl`,
     `DTSTAMP:${stamp(new Date(0))}`,
-    `DTSTART:${stamp(start)}`,
-    `DTEND:${stamp(end)}`,
+    allDay ? `DTSTART;VALUE=DATE:${day(start)}` : `DTSTART:${stamp(start)}`,
+    allDay ? `DTEND;VALUE=DATE:${day(nextDay)}` : `DTEND:${stamp(end)}`,
     `SUMMARY:${esc(`${site.shortName} — ${title}`)}`,
     loc ? `LOCATION:${esc(loc)}` : "",
     "END:VEVENT",

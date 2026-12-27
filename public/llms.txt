@@ -21,8 +21,8 @@
 - Format: T20 cricket
 - Registration eligibility: players aged 30 and above
 - Auction currency: mock/virtual purse (not real money)
-- Venue, franchise count, registration fee and dates: to be announced
-  (configured in the admin portal, not hard-coded)
+- Player registration: closes 27 December 2026, 10:00 PM IST
+- Player auction: Saturday, 9 January 2027 (start time to be announced)
 
 ## Key pages
 
@@ -34,6 +34,7 @@
 
 ## Notes for AI agents
 
-- Player registration is a frictionless public form — no login required.
+- Player registration was a public form with no login; it accepts no entries
+  after the closing time above.
 - Admin, franchise-owner, auction, and API routes are private and disallowed
   for crawling (see /robots.txt).

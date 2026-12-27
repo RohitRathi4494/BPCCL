@@ -14,7 +14,8 @@ export const metadata: Metadata = {
 // ISR: the sponsor line-up changes rarely and is managed in Supabase (no admin
 // UI write path), so a long window is appropriate. The enquiry form POSTs via a
 // server action, which is unaffected by the page being statically rendered.
-export const revalidate = 3600;
+// Kept at 5 minutes so the header/footer follow the registration deadline.
+export const revalidate = 300;
 
 export default async function SponsorsPage() {
   const [grouped, settings] = await Promise.all([
