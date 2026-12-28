@@ -1886,6 +1886,7 @@ slot, RTM, 175,000 purse, two top-ups), this section wins.**
   *Cancel closed bids* returns to the open-bidding leader. Moving to another player cancels an open round.
 - **Fallback:** if portals are unreachable at the venue, clear that category's cap in Auction Setup and take
   the bids by hand.
+- **While closed bids are open** the big screen shows the logos of teams that have submitted, never amounts.
 - **Second screen:** `/auction/board`, linked from the console.
 - **RPCs:** `open_sealed_bids`, `submit_sealed_bid`, `sealed_bid_submitters`, `reveal_sealed_bids`,
   `cancel_sealed_bids`. **Tables:** `sealed_bid_rounds`, `sealed_bids`, `non_playing_owners`.

@@ -118,7 +118,7 @@ Do not introduce a separate custom Node/Express/Socket.io real-time server — S
                            auction, squads, fixtures, post-auction, announcements, exports
   /franchise            -> franchise-owner portal (role-gated)
   /auction/display       -> read-only big-screen spectator view
-  /auction/board         -> second venue screen: recent sales + purse / squad marquees
+  /auction/board         -> second venue screen: recent sales + upward-scrolling purse / bought columns
   /auction/ticker        -> transparent OBS/vMix lower-third overlay
   /pools, /pools/edit     -> pool-creation screen (public display + admin editor)
 /components            -> shared UI components

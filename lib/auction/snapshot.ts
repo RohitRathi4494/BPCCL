@@ -66,6 +66,8 @@ export type SealedRound = {
   /** Highest closed bid allowed; null = limited only by purse. */
   max: number | null;
   bidCount: number;
+  /** Franchises that have submitted, in order. Never includes amounts. */
+  submitted: { id: string; name: string; short_code: string | null }[];
   bids: {
     franchise_id: string;
     franchise_name: string;
@@ -337,7 +339,7 @@ export async function fetchAuctionSnapshot(
 
   let sealed: SealedRound | null = null;
   if (stateRow?.sealed_round_id) {
-    const [roundR, bidsR] = await Promise.all([
+    const [roundR, bidsR, submittersR] = await Promise.all([
       supabase
         .from("sealed_bid_rounds")
         .select("*")
@@ -348,8 +350,9 @@ export async function fetchAuctionSnapshot(
         .select("franchise_id, amount")
         .eq("round_id", stateRow.sealed_round_id)
         .order("amount", { ascending: false }),
+      supabase.rpc("sealed_bid_submitters", { p_round: stateRow.sealed_round_id }),
     ]);
-    const sealedError = roundR.error ?? bidsR.error;
+    const sealedError = roundR.error ?? bidsR.error ?? submittersR.error;
     if (sealedError && typeof window !== "undefined") throw new Error(sealedError.message);
     const round = roundR.data;
     if (round && (round.status === "open" || round.status === "revealed")) {
@@ -365,6 +368,11 @@ export async function fetchAuctionSnapshot(
         cap: round.cap_amount,
         max: round.max_amount,
         bidCount: round.bid_count,
+        submitted: (submittersR.data ?? []).map(({ franchise_id: id }) => ({
+          id,
+          name: franchiseNameById.get(id) ?? "—",
+          short_code: franchiseCodeById.get(id) ?? null,
+        })),
         bids,
         tie:
           round.status === "revealed" &&

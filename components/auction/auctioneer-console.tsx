@@ -72,6 +72,11 @@ export function AuctioneerConsole({ initial }: { initial: AuctionSnapshot }) {
     bid: CurrentBid;
   } | null>(null);
 
+  // Background bid writes, chained so they land in tap order. Every other action
+  // awaits this first: otherwise "Open closed bids" straight after a quick tap
+  // could reach the DB before the bid that hit the cap.
+  const bidWrites = useRef<Promise<void>>(Promise.resolve());
+
   const loadPool = useCallback(async () => {
     const { data: rows } = await supabaseRef.current
       .from("players")
@@ -177,6 +182,7 @@ export function AuctioneerConsole({ initial }: { initial: AuctionSnapshot }) {
     if (!stateId) return;
     setError(null);
     setBusy(true);
+    await bidWrites.current;
     const { error: err } = await supabaseRef.current
       .from("auction_state")
       .update({ ...patch, updated_at: new Date().toISOString() })
@@ -191,6 +197,7 @@ export function AuctioneerConsole({ initial }: { initial: AuctionSnapshot }) {
   ) {
     setError(null);
     setBusy(true);
+    await bidWrites.current;
     const { data: res, error: err } = await fn();
     setBusy(false);
     if (err) {
@@ -248,17 +255,17 @@ export function AuctioneerConsole({ initial }: { initial: AuctionSnapshot }) {
       },
     });
     setError(null);
-    void supabaseRef.current
-      .from("auction_state")
-      .update({
-        current_bid: amount,
-        current_bid_franchise_id: franchiseId,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", stateId)
-      .then(({ error: err }) => {
-        if (err) setError(err.message);
-      });
+    bidWrites.current = bidWrites.current.then(async () => {
+      const { error: err } = await supabaseRef.current
+        .from("auction_state")
+        .update({
+          current_bid: amount,
+          current_bid_franchise_id: franchiseId,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", stateId);
+      if (err) setError(err.message);
+    });
   };
 
   // The bid the panels should show: the optimistic value while it still belongs
@@ -970,22 +977,8 @@ function ClosedBidPanel({
   onCancel: () => void;
   onRebid: () => void;
 }) {
-  const [submitted, setSubmitted] = useState<Set<string>>(new Set());
+  const submitted = new Set(round.submitted.map((f) => f.id));
   const open = round.status === "open";
-
-  // Names only — amounts stay sealed from everyone, this console included.
-  useEffect(() => {
-    if (!open) return;
-    let stale = false;
-    void createClient()
-      .rpc("sealed_bid_submitters", { p_round: round.id })
-      .then(({ data }) => {
-        if (!stale && data) setSubmitted(new Set(data.map((r) => r.franchise_id)));
-      });
-    return () => {
-      stale = true;
-    };
-  }, [open, round.id, round.bidCount]);
 
   return (
     <div className="flex flex-col gap-4 rounded-xl border border-accent/50 bg-accent/5 p-5">

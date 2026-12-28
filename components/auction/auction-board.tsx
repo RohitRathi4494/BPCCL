@@ -3,6 +3,7 @@
 /* eslint-disable @next/next/no-img-element */
 // Plain <img>: sized in container-query units, like the main big screen.
 
+import { Fragment } from "react";
 import { useAuction } from "@/lib/auction/use-auction";
 import { formatMoney, type AuctionSnapshot } from "@/lib/auction/snapshot";
 import { FRANCHISE_META, initialsOf } from "@/lib/franchises";
@@ -21,29 +22,36 @@ function Crest({ code, name }: { code: string | null; name: string }) {
   );
 }
 
+/** Rows that fit in a column (matches the CSS); fewer than this stay still. */
+const VISIBLE_ROWS = 5;
+/** Scroll speed: how long one row takes to move up by its own height. */
+const SECONDS_PER_ROW = 4;
+
 /**
- * Seamless right-to-left marquee. The content is rendered twice and the track
- * slides by exactly half its width, so the loop has no visible jump. Speed is
- * constant whatever the length: `seconds` scales with the amount of content.
+ * Seamless bottom-to-top scroller. The rows are rendered twice and the track
+ * slides up by exactly half its height, so the loop has no visible jump. All
+ * rows are the same height, so the speed is constant whatever the length.
  */
-function Marquee({
+function ScrollColumn({
   label,
-  seconds,
+  rows,
   children,
 }: {
   label: string;
-  seconds: number;
+  rows: number;
   children: React.ReactNode;
 }) {
+  const scrolls = rows > VISIBLE_ROWS;
   return (
-    <section className={styles.marquee}>
-      <h2 className={styles.marqueeLabel}>{label}</h2>
-      <div className={styles.marqueeWindow}>
-        <div className={styles.track} style={{ animationDuration: `${seconds}s` }}>
-          <div className={styles.half}>{children}</div>
-          <div className={styles.half} aria-hidden>
-            {children}
-          </div>
+    <section className={styles.column}>
+      <h2 className={styles.columnLabel}>{label}</h2>
+      <div className={styles.columnWindow}>
+        <div
+          className={scrolls ? styles.track : undefined}
+          style={scrolls ? { animationDuration: `${rows * SECONDS_PER_ROW}s` } : undefined}
+        >
+          <div>{children}</div>
+          {scrolls && <div aria-hidden>{children}</div>}
         </div>
       </div>
     </section>
@@ -64,13 +72,14 @@ function Photo({ sale, className }: { sale: Sale; className: string }) {
 
 /**
  * Second venue screen (`/auction/board`), shown beside `/auction/display`:
- * recent sales up top, then two marquees with every team's live purse + player
- * count, and the players each team has bought. Read-only, no login.
+ * recent sales up top, then two slow upward-scrolling columns: every team's live
+ * purse + player count (left) and the players each team has bought (right). Read-only, no login.
  */
 export function AuctionBoard({ initial }: { initial: AuctionSnapshot }) {
   const { data } = useAuction(initial);
   const { franchises, recentSales, settings } = data;
   const [latest, ...earlier] = recentSales;
+  const buyers = franchises.filter((f) => f.boughtCount > 0);
   const totalBought = franchises.reduce((n, f) => n + f.boughtCount, 0);
 
   return (
@@ -109,7 +118,7 @@ export function AuctionBoard({ initial }: { initial: AuctionSnapshot }) {
                 </div>
               </section>
               <ol className={styles.earlier}>
-                {earlier.slice(0, 6).map((s) => (
+                {earlier.slice(0, 4).map((s) => (
                   <li key={s.player_id} className={styles.row}>
                     <Photo sale={s} className={styles.rowPhoto} />
                     <span className={styles.rowText}>
@@ -128,41 +137,46 @@ export function AuctionBoard({ initial }: { initial: AuctionSnapshot }) {
             </div>
           )}
 
-          <Marquee label="Team purse" seconds={franchises.length * 5}>
-            {franchises.map((f) => (
-              <span key={f.id} className={styles.item}>
-                <Crest code={f.short_code} name={f.name} />
-                <b>{f.name}</b>
-                <em>🪙 {formatMoney(f.purse_remaining)}</em>
-                <span>
-                  Bought {f.boughtCount} · Squad {f.squadCount}/{settings.squadMax}
-                </span>
-              </span>
-            ))}
-          </Marquee>
+          <div className={styles.columns}>
+            <ScrollColumn label="Team purse" rows={franchises.length}>
+              {franchises.map((f) => (
+                <div key={f.id} className={styles.item}>
+                  <Crest code={f.short_code} name={f.name} />
+                  <b>{f.name}</b>
+                  <span>
+                    Bought {f.boughtCount} · Squad {f.squadCount}/{settings.squadMax}
+                  </span>
+                  <em>🪙 {formatMoney(f.purse_remaining)}</em>
+                </div>
+              ))}
+            </ScrollColumn>
 
-          <Marquee
-            label="Players bought"
-            seconds={franchises.length * 3 + totalBought * 3.5}
-          >
-            {franchises.map((f) => (
-              <span key={f.id} className={styles.item}>
-                <Crest code={f.short_code} name={f.name} />
-                <b>{f.short_code ?? f.name}</b>
-                {f.boughtCount === 0 ? (
+            <ScrollColumn label="Players bought" rows={buyers.length + totalBought}>
+              {buyers.length === 0 && (
+                <div className={styles.item}>
                   <span>No players bought yet</span>
-                ) : (
-                  f.squad
+                </div>
+              )}
+              {buyers.map((f) => (
+                <Fragment key={f.id}>
+                  <div className={`${styles.item} ${styles.teamHead}`}>
+                    <Crest code={f.short_code} name={f.name} />
+                    <b>{f.name}</b>
+                    <span>{f.boughtCount} bought</span>
+                  </div>
+                  {f.squad
                     .filter((s) => s.acquisition_type === "auction")
                     .map((s) => (
-                      <span key={s.player_id}>
-                        {s.full_name} <em>{formatMoney(s.price)}</em>
-                      </span>
-                    ))
-                )}
-              </span>
-            ))}
-          </Marquee>
+                      <div key={s.player_id} className={styles.item}>
+                        <b>{s.full_name}</b>
+                        <span>{s.category}</span>
+                        <em>🪙 {formatMoney(s.price)}</em>
+                      </div>
+                    ))}
+                </Fragment>
+              ))}
+            </ScrollColumn>
+          </div>
         </div>
       </div>
     </div>

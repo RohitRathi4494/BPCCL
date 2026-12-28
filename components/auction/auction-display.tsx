@@ -450,10 +450,21 @@ function BidCard({
       <section className={styles.bidbar}>
         <span className={styles.bidbarTab}>Closed Bids Open</span>
         <div className={styles.bidbarBody}>
-          <span className={styles.bidbarVal}>{sealed.bidCount}</span>
           <span className={styles.bidderLbl}>
-            {sealed.bidCount === 1 ? "Bid received" : "Bids received"}
+            {sealed.submitted.length === 0 ? "Waiting for bids" : "Bids received from"}
           </span>
+          {sealed.submitted.length > 0 && (
+            <div className={styles.submitted}>
+              {sealed.submitted.map((f) => {
+                const crest = crestFor(f.short_code);
+                return crest ? (
+                  <img key={f.id} src={crest} alt={f.name} />
+                ) : (
+                  <span key={f.id}>{f.short_code ?? f.name}</span>
+                );
+              })}
+            </div>
+          )}
           <span className={styles.bidderUnderline} />
           <span className={styles.bidderLbl}>
             🪙 {formatMoney(sealed.cap)}

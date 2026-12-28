@@ -235,6 +235,12 @@
 .pausedTitle { font-family: var(--cond); font-weight: 800; text-transform: uppercase; font-size: clamp(3rem, 9vw, 8rem); letter-spacing: 0.2em; color: var(--ink); }
 .pausedSub { font-family: var(--cond); font-size: clamp(0.9rem, 2vw, 1.4rem); letter-spacing: 0.24em; text-transform: uppercase; color: var(--muted); }
 
+/* Crests of the franchises whose closed bid is in; 13 fit as 4 + 4 + 4 + 1. */
+.submitted { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.8cqh 0.9cqw; }
+.submitted img, .submitted span { height: 8cqh; width: 8cqh; object-fit: contain; animation: submittedIn 0.4s ease-out; }
+.submitted span { display: grid; place-items: center; font-family: var(--cond); font-weight: 800; font-size: 3cqh; color: var(--gold); }
+@keyframes submittedIn { from { opacity: 0; transform: scale(0.6); } }
+
 /* ---------- Closed-bid reveal: covers the stage until the sale is recorded ---------- */
 .reveal { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.6cqh; padding: 4cqh 6cqw; background: rgba(4, 12, 31, 0.93); }
 .revealTitle { font-family: var(--cond); font-weight: 800; text-transform: uppercase; font-size: 8cqh; letter-spacing: 0.06em; line-height: 1; color: var(--gold); }
@@ -249,5 +255,5 @@
 .revealTop b { font-size: 6cqh; color: var(--green); }
 
 @media (prefers-reduced-motion: reduce) {
-  .livePill .dot { animation: none; }
+  .livePill .dot, .submitted img, .submitted span { animation: none; }
 }
