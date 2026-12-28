@@ -1890,3 +1890,13 @@ slot, RTM, 175,000 purse, two top-ups), this section wins.**
 - **Second screen:** `/auction/board`, linked from the console.
 - **RPCs:** `open_sealed_bids`, `submit_sealed_bid`, `sealed_bid_submitters`, `reveal_sealed_bids`,
   `cancel_sealed_bids`. **Tables:** `sealed_bid_rounds`, `sealed_bids`, `non_playing_owners`.
+
+## Public franchise pages (29 Dec 2026)
+
+Migration `20261229020000_franchise_pages` (`franchises.description`, table `owner_profiles`).
+
+- Each team has a public page at `/franchises/<name-as-slug>`, opened from its card or *View More*. Renaming a
+  franchise changes its link.
+- **Admin → Franchises → Public page:** team description, plus a photo and short text per owner. Owner names come
+  from Auction Setup. A playing owner's registration photo is used until a page photo is uploaded.
+- Retained and bought players (photo, name, category, no price) appear automatically, within about a minute.

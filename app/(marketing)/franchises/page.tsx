@@ -5,7 +5,7 @@ import { ArrowRight } from "lucide-react";
 import { Reveal } from "@/components/site/reveal";
 import { getPublicFranchises } from "@/lib/queries/franchises";
 import { getLeagueSettings } from "@/lib/queries/settings";
-import { FRANCHISE_META, initialsOf, type FranchiseMeta } from "@/lib/franchises";
+import { FRANCHISE_META, franchiseSlug, initialsOf, type FranchiseMeta } from "@/lib/franchises";
 import { site } from "@/lib/site";
 import { upcomingAuction } from "@/lib/key-dates";
 
@@ -129,7 +129,7 @@ export default async function FranchisesPage() {
                     </div>
 
                     {/* info */}
-                    <div className="relative border-t border-border/70 p-5">
+                    <div className="border-t border-border/70 p-5">
                       <h2 className="font-heading text-xl font-bold tracking-tight text-foreground uppercase">
                         {f.name}
                       </h2>
@@ -146,10 +146,10 @@ export default async function FranchisesPage() {
                           <ul className="mt-1.5 flex flex-wrap gap-x-2 gap-y-1">
                             {f.owners.map((owner, i) => (
                               <li
-                                key={`${owner}-${i}`}
+                                key={owner.key}
                                 className="text-xs font-medium text-foreground/90"
                               >
-                                {owner}
+                                {owner.name}
                                 {i < f.owners.length - 1 && (
                                   <span className="ml-2 text-muted-foreground/40">
                                     ·
@@ -161,37 +161,21 @@ export default async function FranchisesPage() {
                         </div>
                       )}
 
-                      {/* Published squad (no prices) */}
-                      <div className="mt-3 border-t border-border/60 pt-3">
-                        <p className="text-[10px] font-medium tracking-[0.18em] text-muted-foreground/60 uppercase">
+                      {/* The link's ::after covers the card, so all of it is clickable. */}
+                      <div className="mt-4 flex items-center justify-between gap-3 border-t border-border/60 pt-4">
+                        <span className="text-[10px] font-medium tracking-[0.18em] text-muted-foreground uppercase">
                           Squad{" "}
-                          <span className="text-foreground/70">
-                            {f.squad.length}
+                          <span className="text-foreground/80">
+                            {f.squad.length || "to be announced"}
                           </span>
-                        </p>
-                        {f.squad.length === 0 ? (
-                          <p className="mt-1.5 text-xs text-muted-foreground">
-                            To be announced.
-                          </p>
-                        ) : (
-                          <ul className="mt-2 max-h-60 space-y-1 overflow-y-auto pr-1">
-                            {f.squad.map((p, i) => (
-                              <li
-                                key={`${p.name}-${i}`}
-                                className="flex items-center justify-between gap-2 text-xs"
-                              >
-                                <span className="truncate text-foreground/90">
-                                  {p.name}
-                                </span>
-                                <span className="shrink-0 font-mono text-[10px] tracking-wider text-muted-foreground/70 uppercase">
-                                  {p.type === "auction"
-                                    ? (p.category ?? "—")
-                                    : p.type}
-                                </span>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
+                        </span>
+                        <Link
+                          href={`/franchises/${franchiseSlug(f.name)}`}
+                          aria-label={`View more about ${f.name}`}
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-sm border border-[var(--team)]/60 px-3.5 py-2 font-heading text-xs font-bold tracking-wide text-foreground uppercase transition-colors group-hover:bg-[var(--team)]/25 after:absolute after:inset-0 after:z-20 focus-visible:outline-none focus-visible:after:rounded-2xl focus-visible:after:ring-2 focus-visible:after:ring-[var(--team)]"
+                        >
+                          View More <ArrowRight className="size-3.5" />
+                        </Link>
                       </div>
                     </div>
                   </article>

@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { FRANCHISE_META, initialsOf } from "@/lib/franchises";
+import { FRANCHISE_META, franchiseSlug, initialsOf } from "@/lib/franchises";
 import type { PublicFranchise } from "@/lib/queries/franchises";
 
 /**
@@ -31,7 +31,7 @@ export function FranchiseMarquee({
     dupe?: boolean;
   }) => (
     <Link
-      href="/franchises"
+      href={`/franchises/${franchiseSlug(item.name)}`}
       aria-hidden={dupe}
       tabIndex={dupe ? -1 : undefined}
       data-marquee-dupe={dupe ? "" : undefined}

@@ -7,12 +7,13 @@ import {
   setFranchiseOwnerLogin,
   type FranchiseState,
 } from "@/app/admin/(protected)/franchises/actions";
+import { FranchisePageEditor } from "@/components/admin/franchise-page-editor";
 import type { FranchiseRow } from "@/app/admin/(protected)/franchises/page";
 
 const inr = (n: number) => new Intl.NumberFormat("en-IN").format(n);
-const fieldClass =
+export const fieldClass =
   "w-full rounded-sm border border-input bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary";
-const labelClass =
+export const labelClass =
   "font-mono text-[10px] tracking-[0.16em] text-muted-foreground uppercase";
 
 export function FranchiseManager({ rows }: { rows: FranchiseRow[] }) {
@@ -25,7 +26,7 @@ export function FranchiseManager({ rows }: { rows: FranchiseRow[] }) {
   );
 }
 
-function StateMsg({ state }: { state: FranchiseState }) {
+export function StateMsg({ state }: { state: FranchiseState }) {
   if (state.error)
     return <span className="text-xs text-[var(--closed)]">{state.error}</span>;
   if (state.ok)
@@ -96,6 +97,10 @@ function FranchiseCard({ f }: { f: FranchiseRow }) {
           <StateMsg state={editState} />
         </div>
       </form>
+
+      <hr className="border-border" />
+
+      <FranchisePageEditor f={f} />
 
       <hr className="border-border" />
 

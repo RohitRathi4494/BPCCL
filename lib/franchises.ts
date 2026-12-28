@@ -113,3 +113,12 @@ export function initialsOf(name: string): string {
     .map((w) => w[0]!.toUpperCase())
     .join("");
 }
+
+/** URL slug of a franchise's public page: "Texas Hold'em" → "texas-holdem". */
+export function franchiseSlug(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/['’]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}

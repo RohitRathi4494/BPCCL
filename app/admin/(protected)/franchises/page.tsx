@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getPublicFranchises, type PublicOwner } from "@/lib/queries/franchises";
 import { FranchiseManager } from "@/components/admin/franchise-manager";
 
 export const metadata: Metadata = {
@@ -17,6 +18,9 @@ export type FranchiseRow = {
   purse_remaining: number;
   ownerEmail: string | null;
   hasOwner: boolean;
+  description: string | null;
+  /** Exactly what the public page shows. */
+  owners: PublicOwner[];
 };
 
 export default async function AdminFranchisesPage() {
@@ -27,6 +31,8 @@ export default async function AdminFranchisesPage() {
     .from("franchises")
     .select("id, name, short_code, purse_total, purse_remaining")
     .order("created_at", { ascending: true });
+
+  const publicById = new Map((await getPublicFranchises()).map((f) => [f.id, f]));
 
   const { data: owners } = await supabase
     .from("profiles")
@@ -60,6 +66,8 @@ export default async function AdminFranchisesPage() {
     return {
       ...f,
       hasOwner: !!ownerUserId,
+      description: publicById.get(f.id)?.description ?? null,
+      owners: publicById.get(f.id)?.owners ?? [],
       ownerEmail: ownerUserId ? emailByUser.get(ownerUserId) ?? null : null,
     };
   });
@@ -72,8 +80,10 @@ export default async function AdminFranchisesPage() {
         </h1>
         <p className="text-sm text-muted-foreground">
           Name each franchise, set its short code, and create the login
-          they&apos;ll use for the franchise dashboard. Owners and retentions are
-          assigned in Auction Setup.
+          they&apos;ll use for the franchise dashboard. Under Public Page, add the
+          description and owner photos visitors see. Owners and retentions are
+          assigned in Auction Setup; players bought appear on the page
+          automatically.
         </p>
       </div>
 

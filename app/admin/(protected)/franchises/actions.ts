@@ -3,6 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { franchiseSlug } from "@/lib/franchises";
+import { PHOTO_MIME_TYPES } from "@/lib/registration";
+import { uploadPublicPhoto } from "@/lib/storage";
 
 export type FranchiseState = { error?: string; ok?: boolean };
 
@@ -124,5 +127,126 @@ export async function setFranchiseOwnerLogin(
   }
 
   revalidatePath("/admin/franchises");
+  return { ok: true };
+}
+
+/** Limits match the CHECK constraints in 20261229020000_franchise_pages.sql. */
+const DESCRIPTION_MAX = 1000;
+const BIO_MAX = 300;
+/** The browser compresses to ~200 KB; Server Actions reject bodies over 1 MB. */
+const OWNER_PHOTO_MAX_BYTES = 900_000;
+
+type OwnerRef =
+  | { conflict: "player_id"; row: { player_id: string } }
+  | { conflict: "non_playing_owner_id"; row: { non_playing_owner_id: string } };
+
+/** Parse a `PublicOwner.key` ("player:<id>" | "npo:<id>"). */
+function parseOwnerKey(key: string): OwnerRef | null {
+  const [kind, id] = key.split(":");
+  if (!UUID_RE.test(id ?? "")) return null;
+  if (kind === "player") return { conflict: "player_id", row: { player_id: id } };
+  if (kind === "npo")
+    return { conflict: "non_playing_owner_id", row: { non_playing_owner_id: id } };
+  return null;
+}
+
+async function refreshFranchisePage(franchiseId: string) {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("franchises")
+    .select("name")
+    .eq("id", franchiseId)
+    .maybeSingle();
+  revalidatePath("/admin/franchises");
+  revalidatePath("/franchises");
+  if (data) revalidatePath(`/franchises/${franchiseSlug(data.name)}`);
+}
+
+/** Save the public page's text: team description + one bio per owner. */
+export async function saveFranchisePage(
+  _prev: FranchiseState,
+  formData: FormData,
+): Promise<FranchiseState> {
+  const authErr = await ensureAdmin();
+  if (authErr) return { error: authErr };
+
+  const id = String(formData.get("franchise_id") ?? "");
+  if (!UUID_RE.test(id)) return { error: "Invalid franchise." };
+  // Browsers submit line breaks as CRLF, which would count double.
+  const text = (v: FormDataEntryValue | null) =>
+    String(v ?? "").replace(/\r\n/g, "\n").trim();
+  const description = text(formData.get("description"));
+  if (description.length > DESCRIPTION_MAX)
+    return { error: `Keep the description under ${DESCRIPTION_MAX} characters.` };
+
+  const bios: { ref: OwnerRef; bio: string | null }[] = [];
+  for (const [field, value] of formData.entries()) {
+    if (!field.startsWith("bio:")) continue;
+    const ref = parseOwnerKey(field.slice(4));
+    if (!ref) return { error: "Invalid owner." };
+    const bio = text(value);
+    if (bio.length > BIO_MAX)
+      return { error: `Keep each owner's text under ${BIO_MAX} characters.` };
+    bios.push({ ref, bio: bio || null });
+  }
+
+  const supabase = await createClient();
+  const results = await Promise.all([
+    supabase
+      .from("franchises")
+      .update({ description: description || null })
+      .eq("id", id),
+    ...bios.map(({ ref, bio }) =>
+      supabase
+        .from("owner_profiles")
+        .upsert({ ...ref.row, bio }, { onConflict: ref.conflict }),
+    ),
+  ]);
+  const failed = results.find((r) => r.error);
+  if (failed?.error) {
+    console.error("saveFranchisePage:", failed.error.message);
+    return { error: "Could not save everything. Please try again." };
+  }
+  await refreshFranchisePage(id);
+  return { ok: true };
+}
+
+/** Set an owner's page photo, or clear it when no file is sent. */
+export async function setOwnerPhoto(formData: FormData): Promise<FranchiseState> {
+  const authErr = await ensureAdmin();
+  if (authErr) return { error: authErr };
+
+  const franchiseId = String(formData.get("franchise_id") ?? "");
+  const ref = parseOwnerKey(String(formData.get("owner") ?? ""));
+  if (!UUID_RE.test(franchiseId) || !ref) return { error: "Invalid owner." };
+
+  const file = formData.get("file");
+  let photo_url: string | null = null;
+  if (file instanceof File) {
+    if (file.size === 0 || !PHOTO_MIME_TYPES.includes(file.type))
+      return { error: "Use a JPG, PNG or WebP image." };
+    if (file.size > OWNER_PHOTO_MAX_BYTES)
+      return { error: "Image is too large. Please try a different photo." };
+    try {
+      ({ url: photo_url } = await uploadPublicPhoto({
+        bytes: new Uint8Array(await file.arrayBuffer()),
+        contentType: file.type,
+        ext: file.type === "image/webp" ? "webp" : file.type === "image/png" ? "png" : "jpg",
+      }));
+    } catch (e) {
+      console.error("setOwnerPhoto upload:", e);
+      return { error: "Upload failed. Please try again." };
+    }
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("owner_profiles")
+    .upsert({ ...ref.row, photo_url }, { onConflict: ref.conflict });
+  if (error) {
+    console.error("setOwnerPhoto:", error.message);
+    return { error: "Could not save the photo. Please try again." };
+  }
+  await refreshFranchisePage(franchiseId);
   return { ok: true };
 }

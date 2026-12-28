@@ -245,6 +245,7 @@ export type Database = {
       franchises: {
         Row: {
           created_at: string
+          description: string | null
           id: string
           logo_url: string | null
           name: string
@@ -262,6 +263,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          description?: string | null
           id?: string
           logo_url?: string | null
           name: string
@@ -279,6 +281,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          description?: string | null
           id?: string
           logo_url?: string | null
           name?: string
@@ -1249,6 +1252,48 @@ export type Database = {
             columns: ["player_id"]
             isOneToOne: false
             referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      owner_profiles: {
+        Row: {
+          bio: string | null
+          created_at: string
+          id: string
+          non_playing_owner_id: string | null
+          photo_url: string | null
+          player_id: string | null
+        }
+        Insert: {
+          bio?: string | null
+          created_at?: string
+          id?: string
+          non_playing_owner_id?: string | null
+          photo_url?: string | null
+          player_id?: string | null
+        }
+        Update: {
+          bio?: string | null
+          created_at?: string
+          id?: string
+          non_playing_owner_id?: string | null
+          photo_url?: string | null
+          player_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "owner_profiles_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: true
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "owner_profiles_non_playing_owner_id_fkey"
+            columns: ["non_playing_owner_id"]
+            isOneToOne: true
+            referencedRelation: "non_playing_owners"
             referencedColumns: ["id"]
           },
         ]

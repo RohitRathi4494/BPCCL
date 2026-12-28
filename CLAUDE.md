@@ -112,7 +112,8 @@ Do not introduce a separate custom Node/Express/Socket.io real-time server — S
 /app
   /(marketing)        -> public site: home, sponsors, venue, fixtures, shop
   /register            -> public player registration landing page (own layout)
-  /franchises           -> public franchise/squad pages (post-auction)
+  /franchises           -> public franchise grid; /franchises/[slug] = one page per team (owners,
+                           description, retained + bought players), content edited in /admin/franchises
   /fixtures             -> public schedule + points table
   /admin                -> admin portal (login-gated): registrations, auction-setup,
                            auction, squads, fixtures, post-auction, announcements, exports
