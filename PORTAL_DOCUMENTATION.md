@@ -182,8 +182,8 @@ Three SECURITY DEFINER helpers drive every policy and RPC gate:
 | `owner_base_price` | jsonb | NOT NULL | Per-category owner lock price (seed all 0) |
 | `legend_base_price` | jsonb | NOT NULL | Per-category legend-slot lock price (seed all 0) |
 | `step_price` | jsonb | NOT NULL, `'{}'` | Per-category live-bid step. BallPark seed `{"Marquee":1000,"Category A":500,"Category B":500}` |
-| `registration_closes_at` | timestamptz | nullable | **BallPark: NULL** (not yet announced) |
-| `auction_day_at` | timestamptz | nullable | **BallPark: NULL** (not yet announced) |
+| `registration_closes_at` | timestamptz | nullable | **BallPark: 29 Dec 2026 3 PM IST**; registration closes itself then |
+| `auction_day_at` | timestamptz | nullable | **BallPark: 9 Jan 2027**; midnight IST = time not announced |
 | `season_starts_at` | timestamptz | nullable | Exact season start once locked (currently NULL) |
 | `season_starts_note` | text | nullable | **BallPark: NULL** |
 | `registration_open` | boolean | NOT NULL, `true` | **BallPark: `true`** (open; flip false post-auction) |
@@ -623,8 +623,7 @@ All public pages are **async server components** reading from Supabase via `lib/
 
 - **`app/(marketing)`** — wrapped by `app/(marketing)/layout.tsx`: a `bg-navy-950` column of
   `SiteHeader` → `main` → `SiteFooter`. The layout computes `showFixtures = auctionCompleted()` (the
-  **Fixtures** nav/footer link only appears publicly once `auction_state.status = 'completed'`) and the
-  footer's "next up" date from the earliest future key date in `league_settings`.
+  **Fixtures** nav/footer link only appears publicly once `auction_state.status = 'completed'`).
 - **`app/register`** — a **separate standalone layout** (`register/layout.tsx`): minimal chrome
   (`BrandMark` + "League site ↗" link + venue footer), deliberately decoupled from the marketing
   nav/ticker so `/register` is a shareable focused landing page.
@@ -637,7 +636,7 @@ All public pages are **async server components** reading from Supabase via `lib/
 | `/fixtures` | `(marketing)/fixtures/page.tsx` | Schedule by day + per-group (Boundary/Wicket) points table | `matches`, `franchises` (pool + NRR) |
 | `/sponsors` | `(marketing)/sponsors/page.tsx` | Sponsor tiers + enquiry form | `getSponsorsByTier`, `getLeagueSettings` |
 | `/shop` | `(marketing)/shop/page.tsx` | Merchandise page | — |
-| `/register` | `register/page.tsx` | Registration form **or** closed-state notice (gated on `registration_open`) | `getLeagueSettings` |
+| `/register` | `register/page.tsx` | Registration form **or** closed-state notice (gated on `isRegistrationOpen`) | `getLeagueSettings` |
 
 `navLinks` (`lib/site.ts`): Home, Venue (`/#venue`), Sponsors, Franchises, **Fixtures** — all real
 routes (Fixtures is no longer a `soon` stub), though the header/footer only surface the Fixtures link
@@ -647,15 +646,16 @@ once the auction is `completed` (see the layout's `showFixtures`).
 
 `app/(marketing)/page.tsx` (`force-dynamic`). Loads, in parallel: `getLeagueSettings`, `getSponsors`,
 `getPublicFranchises`, `getVisibleFaqs`, `getGroundPhotos`, `getVisibleReels`, plus a head-count of
-`players_public`. `open = registration_open !== false` drives the hero CTA/badge throughout. Sections,
+`players_public`. `open = isRegistrationOpen(settings)` (`lib/key-dates.ts`: switch on and closing time not passed) drives the hero CTA/badge throughout. Sections,
 top → bottom (many are **conditional** — a section renders only when its data exists):
 
 - `<SeasonEventsJsonLd settings={settings} />` injected first (schema.org graph).
 - **Hero** — full-bleed `leagueConfig.logos.hero` (`/hero-sky.jpg`) over `bg-navy-950`; a
   **Registrations Open/Closed** status pill (gold pulse when open); crest (`logos.main`) top-right;
   H1 = `site.name`; eyebrow `shortName season`; tagline split so its last sentence drops to its own
-  line; venue line (`site.venue.full`, MapPin); a **`RollButton`** → `/register` reading **"Register
-  Now"** (open) / **"View Teams"** (closed); a **`CountdownChip`** to the next upcoming date when open;
+  line; venue line (`site.venue.full`, MapPin); a notice panel with the auction date, plus
+  "Registrations are now closed." once closed; **"Register Now"** → `/register` (open only) and **"Meet our
+  Franchises"** → `/franchises`; a **`CountdownChip`** to the registration close while open;
   and hero social icons (Instagram / LinkedIn / WhatsApp from `leagueConfig.socials`, each shown only if set).
 - **Marquee strip** — `PLAY HARD · NETWORK HARDER · ONE AUCTION · {teamCount} TEAMS · WHERE CORPORATE
   CRICKET BEGINS`.
@@ -682,7 +682,7 @@ top → bottom (many are **conditional** — a section renders only when its dat
 
 ### 6.3 Registration form (`/register`)
 
-**Gate:** `registrationOpen = settings?.registration_open !== false`. When open: hero + 3 step
+**Gate:** `registrationOpen = isRegistrationOpen(settings)`. When open: hero + 3 step
 cards + `RegistrationForm` + fee footnote. When closed: "Registrations Closed" hero + a "The
 squads are out" section + "View the Squads" link; the form is **not rendered**. The server action
 **also hard-gates**, so a direct POST while closed is refused.
@@ -753,7 +753,7 @@ If > 0, returns `status:"duplicate"` → the form shows a "Submit Anyway" button
 `confirm_duplicate=true`. It is a **warning, not a hard block**.
 
 **Submit action flow (`app/register/actions.ts › submitRegistration`):**
-1. **Hard gate** on `registration_open`.
+1. **Hard gate** on `registration_open` and `registration_closes_at` (`isRegistrationOpen`).
 2. Trim/normalize all fields; title-case name; normalize URLs; resolve sizes.
 3. Validate → return field errors if any.
 4. Duplicate-phone RPC.
