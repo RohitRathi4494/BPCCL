@@ -11,6 +11,7 @@ import {
   type AuctionSnapshot,
   type SaleResult,
   type CurrentBid,
+  type SealedRound,
 } from "@/lib/auction/snapshot";
 import { FRANCHISE_META } from "@/lib/franchises";
 import { deriveStyleFromRoles } from "@/lib/registration";
@@ -107,7 +108,7 @@ export function AuctionDisplay({
   sponsors?: DisplaySponsor[];
 }) {
   const { data } = useAuction(initial);
-  const { currentPlayer, state, result, currentBid, franchises, recentSales, settings } =
+  const { currentPlayer, state, result, currentBid, sealed, franchises, recentSales, settings } =
     data;
   const paused = state.status === "paused";
   // Denominator is the squad MAX — the most players a team can buy.
@@ -292,7 +293,7 @@ export function AuctionDisplay({
             )}
 
             {/* ---- Current bid / result card (right column) ---- */}
-            {currentPlayer && <BidCard result={result} bid={currentBid} />}
+            {currentPlayer && <BidCard result={result} bid={currentBid} sealed={sealed} />}
 
             {/* ---- Recently sold feed (under profile) ---- */}
             <section className={styles.soldstrip}>
@@ -382,6 +383,11 @@ export function AuctionDisplay({
           )}
         </div>
 
+        {/* Every closed bid, highest first, until the sale is recorded. */}
+        {sealed?.status === "revealed" && result.status === null && (
+          <ClosedBidReveal round={sealed} player={currentPlayer?.full_name ?? ""} />
+        )}
+
         {/* Confetti + "SOLD!" celebration whenever a player is sold. */}
         <SoldCelebration result={result} />
       </div>
@@ -398,13 +404,21 @@ export function AuctionDisplay({
 }
 
 /** Current-bid card: gold "CURRENT BID" tab, big value, and the highest bidder. */
-function BidCard({ result, bid }: { result: SaleResult; bid: CurrentBid }) {
+function BidCard({
+  result,
+  bid,
+  sealed,
+}: {
+  result: SaleResult;
+  bid: CurrentBid;
+  sealed: SealedRound | null;
+}) {
   // SOLD
   if (result.status === "sold") {
     const crest = crestFor(result.franchise_short_code ?? null);
     return (
       <section className={`${styles.bidbar} ${styles.bidbarSold}`}>
-        <span className={styles.bidbarTab}>{result.via_rtm ? "Sold · RTM" : "Sold"}</span>
+        <span className={styles.bidbarTab}>Sold</span>
         <div className={styles.bidbarBody}>
           <span className={`${styles.bidbarVal} ${styles.bidbarValSold}`}>
             🪙 {formatMoney(result.amount)}
@@ -412,7 +426,6 @@ function BidCard({ result, bid }: { result: SaleResult; bid: CurrentBid }) {
           <div className={styles.bidderTeam}>
             {crest && <img src={crest} alt="" aria-hidden />}
             <span className={styles.bidderName}>{result.franchise_name ?? "—"}</span>
-            {result.via_rtm && <span className={styles.rtmTag}>RTM</span>}
           </div>
         </div>
       </section>
@@ -426,6 +439,26 @@ function BidCard({ result, bid }: { result: SaleResult; bid: CurrentBid }) {
         <span className={styles.bidbarTab}>Result</span>
         <div className={styles.bidbarBody}>
           <span className={`${styles.bidbarVal} ${styles.bidbarValUnsold}`}>Unsold</span>
+        </div>
+      </section>
+    );
+  }
+
+  // CLOSED BIDS being submitted from the franchise portals
+  if (sealed?.status === "open") {
+    return (
+      <section className={styles.bidbar}>
+        <span className={styles.bidbarTab}>Closed Bids Open</span>
+        <div className={styles.bidbarBody}>
+          <span className={styles.bidbarVal}>{sealed.bidCount}</span>
+          <span className={styles.bidderLbl}>
+            {sealed.bidCount === 1 ? "Bid received" : "Bids received"}
+          </span>
+          <span className={styles.bidderUnderline} />
+          <span className={styles.bidderLbl}>
+            🪙 {formatMoney(sealed.cap)}
+            {sealed.max != null ? ` – ${formatMoney(sealed.max)}` : "+"}
+          </span>
         </div>
       </section>
     );
@@ -459,5 +492,36 @@ function BidCard({ result, bid }: { result: SaleResult; bid: CurrentBid }) {
         )}
       </div>
     </section>
+  );
+}
+
+/** Full-stage reveal of every closed bid, highest first. */
+function ClosedBidReveal({ round, player }: { round: SealedRound; player: string }) {
+  const top = round.bids[0]?.amount;
+  return (
+    <div className={styles.reveal}>
+      <span className={styles.revealTitle}>
+        {round.tie ? "It’s a Tie" : "Closed Bids Revealed"}
+      </span>
+      <span className={styles.revealSub}>
+        {player}
+        {round.tie && " · to be decided by toss or chit"}
+      </span>
+      <ol className={styles.revealGrid}>
+        {round.bids.map((b) => {
+          const crest = crestFor(b.franchise_short_code);
+          return (
+            <li
+              key={b.franchise_id}
+              className={`${styles.revealRow} ${b.amount === top ? styles.revealTop : ""}`}
+            >
+              {crest && <img src={crest} alt="" aria-hidden />}
+              <span>{b.franchise_name}</span>
+              <b>🪙 {formatMoney(b.amount)}</b>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
   );
 }

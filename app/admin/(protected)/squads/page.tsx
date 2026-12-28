@@ -38,9 +38,8 @@ type FranchiseRow = {
 
 const TYPE_RANK: Record<string, number> = {
   owner: 0,
-  legend: 1,
-  retention: 2,
-  auction: 3,
+  retention: 1,
+  auction: 2,
 };
 
 export default async function AdminSquadsPage() {
@@ -104,7 +103,7 @@ export default async function AdminSquadsPage() {
         <p className="mt-1 text-xs text-muted-foreground">
           Set a number in the <span className="font-mono">Seq</span> column to
           arrange the order players appear in (lower first — use it to sequence
-          owners &amp; legends). Leave it blank to use the default order. Saves
+          owners). Leave it blank to use the default order. Saves
           automatically and updates the public squads page.
         </p>
       </div>

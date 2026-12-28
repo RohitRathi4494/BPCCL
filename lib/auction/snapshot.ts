@@ -6,7 +6,7 @@ export type SquadEntry = {
   player_id: string;
   full_name: string;
   price: number;
-  acquisition_type: "owner" | "retention" | "legend" | "auction";
+  acquisition_type: "owner" | "retention" | "auction";
   category: string | null;
   /** Admin-set: show this member as an Owner even if locked in another slot. */
   display_as_owner: boolean;
@@ -20,11 +20,12 @@ export type FranchiseView = {
   purse_remaining: number;
   topup_1_used: boolean;
   topup_2_used: boolean;
-  played_season_1: boolean;
-  rtm_used: number;
-  rtm_against_count: number;
+  /** Names only: no squad slot, no purse deduction. */
+  nonPlayingOwners: { id: string; name: string }[];
   squad: SquadEntry[];
   squadCount: number;
+  /** Players won at the auction (excludes owner/retention locks). */
+  boughtCount: number;
 };
 
 /** The player currently "on the block" — rich fields for the big screen. */
@@ -50,7 +51,29 @@ export type SaleResult = {
   franchise_name: string | null;
   franchise_short_code: string | null;
   amount: number | null;
-  via_rtm: boolean;
+};
+
+/**
+ * The closed-bid round for the player on the block. While `open`, RLS returns
+ * only the viewer's own franchise's bid in `bids` (nobody else's, and nothing
+ * for admins/screens); once `revealed` it holds every bid, highest first.
+ */
+export type SealedRound = {
+  id: string;
+  status: "open" | "revealed";
+  /** Lowest closed bid allowed. */
+  cap: number;
+  /** Highest closed bid allowed; null = limited only by purse. */
+  max: number | null;
+  bidCount: number;
+  bids: {
+    franchise_id: string;
+    franchise_name: string;
+    franchise_short_code: string | null;
+    amount: number;
+  }[];
+  /** Two or more franchises share the highest revealed bid. */
+  tie: boolean;
 };
 
 /** The live "current highest bid" while a player is on the block. */
@@ -71,8 +94,12 @@ export type AuctionSnapshot = {
   currentPlayer: CurrentPlayer | null;
   currentBid: CurrentBid;
   result: SaleResult;
+  sealed: SealedRound | null;
   franchises: FranchiseView[];
   recentSales: {
+    player_id: string;
+    photo_url: string | null;
+    category: string | null;
     player_name: string;
     franchise_name: string;
     franchise_short_code: string | null;
@@ -83,17 +110,19 @@ export type AuctionSnapshot = {
     categories: string[];
     retentionBasePrice: Record<string, number>;
     ownerBasePrice: Record<string, number>;
-    legendBasePrice: Record<string, number>;
     basePrice: Record<string, number>;
     stepPrice: Record<string, number>;
+    /** Max open bid per category; missing/0 = no cap. */
+    bidCap: Record<string, number>;
+    /** Max closed bid per category; missing/0 = no maximum. */
+    closedBidMax: Record<string, number>;
     bidIncrement: number;
     defaultPurse: number;
     squadMin: number;
     squadMax: number;
     topup1: number;
+    /** 0 = this top-up isn't offered. */
     topup2: number;
-    rtmPerFranchise: number;
-    rtmMaxAgainst: number;
   };
 };
 
@@ -151,7 +180,7 @@ type PublicPlayer = {
 export async function fetchAuctionSnapshot(
   supabase: SupabaseClient<Database>,
 ): Promise<AuctionSnapshot> {
-  const [stateR, settingsR, franchisesR, membersR, playersR] = await Promise.all([
+  const [stateR, settingsR, franchisesR, membersR, playersR, npoR] = await Promise.all([
     supabase
       .from("auction_state")
       .select("*")
@@ -170,7 +199,15 @@ export async function fetchAuctionSnapshot(
       .select("*")
       .order("created_at", { ascending: false }),
     supabase.from("players_public").select("*"),
+    supabase
+      .from("non_playing_owners")
+      .select("id, franchise_id, name")
+      .order("created_at", { ascending: true }),
   ]);
+  // A dropped request must not blank a live screen; useAuction keeps the last
+  // good snapshot when this throws.
+  const failed = [stateR, settingsR, franchisesR, membersR, playersR].find((r) => r.error);
+  if (failed?.error && typeof window !== "undefined") throw new Error(failed.error.message);
 
   const stateRow = stateR.data;
   const state = stateRow
@@ -194,12 +231,10 @@ export async function fetchAuctionSnapshot(
     string,
     number
   >;
-  const legendBasePrice = (settingsRow?.legend_base_price ?? {}) as Record<
-    string,
-    number
-  >;
   const basePrice = (settingsRow?.base_price ?? {}) as Record<string, number>;
   const stepPrice = (settingsRow?.step_price ?? {}) as Record<string, number>;
+  const bidCap = (settingsRow?.bid_cap ?? {}) as Record<string, number>;
+  const closedBidMax = (settingsRow?.closed_bid_max ?? {}) as Record<string, number>;
 
   const players = (playersR.data ?? []) as PublicPlayer[];
   const byId = new Map<string, PublicPlayer>();
@@ -228,11 +263,12 @@ export async function fetchAuctionSnapshot(
       purse_remaining: f.purse_remaining,
       topup_1_used: f.topup_1_used,
       topup_2_used: f.topup_2_used,
-      played_season_1: f.played_season_1 ?? false,
-      rtm_used: f.rtm_used ?? 0,
-      rtm_against_count: f.rtm_against_count ?? 0,
+      nonPlayingOwners: (npoR.data ?? [])
+        .filter((o) => o.franchise_id === f.id)
+        .map(({ id, name }) => ({ id, name })),
       squad,
       squadCount: squad.length,
+      boughtCount: squad.filter((s) => s.acquisition_type === "auction").length,
     };
   });
 
@@ -242,6 +278,10 @@ export async function fetchAuctionSnapshot(
     .filter((m) => m.acquisition_type === "auction")
     .slice(0, 8)
     .map((m) => ({
+      player_id: m.player_id,
+      photo_url: byId.get(m.player_id)?.photo_url ?? null,
+      category:
+        byId.get(m.player_id)?.assigned_category ?? m.category_at_acquisition,
       player_name: byId.get(m.player_id)?.full_name ?? "Player",
       franchise_name: franchiseNameById.get(m.franchise_id) ?? "—",
       franchise_short_code: franchiseCodeById.get(m.franchise_id) ?? null,
@@ -293,14 +333,53 @@ export async function fetchAuctionSnapshot(
       ? franchiseCodeById.get(stateRow.current_result_franchise_id) ?? null
       : null,
     amount: stateRow?.current_result_amount ?? null,
-    via_rtm: stateRow?.current_result_via_rtm ?? false,
   };
+
+  let sealed: SealedRound | null = null;
+  if (stateRow?.sealed_round_id) {
+    const [roundR, bidsR] = await Promise.all([
+      supabase
+        .from("sealed_bid_rounds")
+        .select("*")
+        .eq("id", stateRow.sealed_round_id)
+        .maybeSingle(),
+      supabase
+        .from("sealed_bids")
+        .select("franchise_id, amount")
+        .eq("round_id", stateRow.sealed_round_id)
+        .order("amount", { ascending: false }),
+    ]);
+    const sealedError = roundR.error ?? bidsR.error;
+    if (sealedError && typeof window !== "undefined") throw new Error(sealedError.message);
+    const round = roundR.data;
+    if (round && (round.status === "open" || round.status === "revealed")) {
+      const bids = (bidsR.data ?? []).map((b) => ({
+        franchise_id: b.franchise_id,
+        franchise_name: franchiseNameById.get(b.franchise_id) ?? "—",
+        franchise_short_code: franchiseCodeById.get(b.franchise_id) ?? null,
+        amount: b.amount,
+      }));
+      sealed = {
+        id: round.id,
+        status: round.status,
+        cap: round.cap_amount,
+        max: round.max_amount,
+        bidCount: round.bid_count,
+        bids,
+        tie:
+          round.status === "revealed" &&
+          bids.length > 1 &&
+          bids[0].amount === bids[1].amount,
+      };
+    }
+  }
 
   return {
     state,
     currentPlayer,
     currentBid,
     result,
+    sealed,
     franchises,
     recentSales,
     settings: {
@@ -308,17 +387,16 @@ export async function fetchAuctionSnapshot(
       categories,
       retentionBasePrice,
       ownerBasePrice,
-      legendBasePrice,
       basePrice,
       stepPrice,
+      bidCap,
+      closedBidMax,
       bidIncrement: settingsRow?.bid_increment ?? 0,
-      defaultPurse: settingsRow?.default_purse ?? 175000,
+      defaultPurse: settingsRow?.default_purse ?? 250000,
       squadMin: settingsRow?.squad_min ?? 17,
       squadMax: settingsRow?.squad_max ?? 25,
-      topup1: settingsRow?.topup_1 ?? 50000,
-      topup2: settingsRow?.topup_2 ?? 25000,
-      rtmPerFranchise: settingsRow?.rtm_per_franchise ?? 1,
-      rtmMaxAgainst: settingsRow?.rtm_max_against ?? 2,
+      topup1: settingsRow?.topup_1 ?? 100000,
+      topup2: settingsRow?.topup_2 ?? 0,
     },
   };
 }

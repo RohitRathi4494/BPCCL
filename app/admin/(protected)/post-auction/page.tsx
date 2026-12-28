@@ -30,7 +30,7 @@ export default async function PostAuctionPage() {
           it).{" "}
           <strong className="text-foreground">Release</strong> drops a player and
           refunds the full price paid. Only auction-bought players can be
-          released or replaced — owners, retentions and legends are locked.
+          released or replaced — owners and retentions are locked.
         </p>
       </div>
 

@@ -4,7 +4,7 @@ import { toTitleCase } from "@/lib/registration";
 export type PublicSquadPlayer = {
   name: string;
   category: string | null;
-  /** owner | retention | legend | auction (display_as_owner collapses to owner). */
+  /** owner | retention | auction (display_as_owner collapses to owner). */
   type: string;
 };
 
@@ -13,7 +13,7 @@ export type PublicFranchise = {
   name: string;
   short_code: string | null;
   owner_name: string | null;
-  /** Names of the franchise's owners (the setup "owner" locks), in lock order. */
+  /** Names of the franchise's owners (the setup "owner" locks), then non-playing owners. */
   owners: string[];
   /** The full published squad (no prices), owners/retentions first. */
   squad: PublicSquadPlayer[];
@@ -22,9 +22,8 @@ export type PublicFranchise = {
 // Display order for squad grouping: setup locks first, then auction buys.
 const TYPE_RANK: Record<string, number> = {
   owner: 0,
-  legend: 1,
-  retention: 2,
-  auction: 3,
+  retention: 1,
+  auction: 2,
 };
 
 /**
@@ -40,7 +39,11 @@ const TYPE_RANK: Record<string, number> = {
 export async function getPublicFranchises(): Promise<PublicFranchise[]> {
   const supabase = createPublicClient();
 
-  const [{ data: franchises, error: fErr }, { data: members, error: mErr }] =
+  const [
+    { data: franchises, error: fErr },
+    { data: members, error: mErr },
+    { data: nonPlaying },
+  ] =
     await Promise.all([
       supabase
         .from("franchises")
@@ -51,6 +54,10 @@ export async function getPublicFranchises(): Promise<PublicFranchise[]> {
         .select(
           "franchise_id, player_id, created_at, acquisition_type, display_as_owner, display_order, category_at_acquisition",
         )
+        .order("created_at", { ascending: true }),
+      supabase
+        .from("non_playing_owners")
+        .select("franchise_id, name")
         .order("created_at", { ascending: true }),
     ]);
 
@@ -84,7 +91,7 @@ export async function getPublicFranchises(): Promise<PublicFranchise[]> {
     }
   }
 
-  // Treat a member flagged "display as owner" (e.g. an owner locked in the Legend
+  // Treat a member flagged "display as owner" (e.g. an owner locked in another
   // slot) as an owner for both the owners list and the squad type tag.
   const effectiveType = (m: (typeof memberRows)[number]) =>
     m.display_as_owner ? "owner" : m.acquisition_type;
@@ -113,7 +120,7 @@ export async function getPublicFranchises(): Promise<PublicFranchise[]> {
   }
 
   // Sort each squad: a manual sequence (display_order, lower first) wins; members
-  // without one fall back to setup locks first (owner → legend → retention), then
+  // without one fall back to setup locks first (owner → retention), then
   // auction buys, each group alphabetical by name.
   for (const squad of squadByFranchise.values()) {
     squad.sort((a, b) => {
@@ -130,7 +137,12 @@ export async function getPublicFranchises(): Promise<PublicFranchise[]> {
   }
 
   return (franchises ?? []).map((f) => {
-    const locked = (ownersByFranchise.get(f.id) ?? []).map((o) => o.name);
+    const locked = [
+      ...(ownersByFranchise.get(f.id) ?? []).map((o) => o.name),
+      ...(nonPlaying ?? [])
+        .filter((o) => o.franchise_id === f.id)
+        .map((o) => o.name),
+    ];
     // Fall back to the single owner_name text field if no owner locks exist.
     const ownerList =
       locked.length > 0

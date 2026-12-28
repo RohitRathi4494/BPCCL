@@ -16,7 +16,7 @@ export default async function AuctionAdminPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2">
         <Link
           href="/admin/auction-setup"
           className="inline-flex items-center gap-1.5 rounded-sm border border-border px-3 py-1.5 font-mono text-[11px] tracking-wider text-muted-foreground uppercase transition-colors hover:border-primary hover:text-primary"
@@ -29,6 +29,13 @@ export default async function AuctionAdminPage() {
           className="inline-flex items-center gap-1.5 rounded-sm border border-border px-3 py-1.5 font-mono text-[11px] tracking-wider text-muted-foreground uppercase transition-colors hover:border-primary hover:text-primary"
         >
           Open big screen <ExternalLink className="size-3.5" />
+        </Link>
+        <Link
+          href="/auction/board"
+          target="_blank"
+          className="inline-flex items-center gap-1.5 rounded-sm border border-border px-3 py-1.5 font-mono text-[11px] tracking-wider text-muted-foreground uppercase transition-colors hover:border-primary hover:text-primary"
+        >
+          Open second screen <ExternalLink className="size-3.5" />
         </Link>
       </div>
       <AuctioneerConsole initial={initial} />

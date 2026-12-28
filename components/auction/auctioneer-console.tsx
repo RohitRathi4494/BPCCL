@@ -17,7 +17,8 @@ import {
   RotateCcw,
   CornerUpLeft,
   ExternalLink,
-  Repeat,
+  EyeOff,
+  Lock,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { notifyPlayerSoldAction } from "@/app/admin/(protected)/auction/actions";
@@ -27,9 +28,11 @@ import {
   type AuctionSnapshot,
   type CurrentBid,
   type FranchiseView,
+  type SealedRound,
 } from "@/lib/auction/snapshot";
 import type { TablesUpdate } from "@/lib/types";
 import { AGE_BUCKETS, ageBucketOf } from "@/lib/registration";
+import { ClosedBidResults } from "@/components/auction/closed-bid-results";
 import { CurrentPlayerCard } from "@/components/auction/current-player-card";
 import { LiveBadge, AuctionStatusPill } from "@/components/auction/live-badge";
 import { cn } from "@/lib/utils";
@@ -305,26 +308,22 @@ export function AuctioneerConsole({ initial }: { initial: AuctionSnapshot }) {
     if (ok) void notifyPlayerSoldAction(playerId);
     return ok;
   };
-  const sellRtm = async (
-    playerId: string,
-    rtmFranchiseId: string,
-    primaryFranchiseId: string,
-    amount: number,
-  ) => {
-    const ok = await callRpc(() =>
-      supabaseRef.current.rpc("sell_player_rtm", {
-        p_player: playerId,
-        p_rtm_franchise: rtmFranchiseId,
-        p_primary_franchise: primaryFranchiseId,
-        p_amount: amount,
-      }),
-    );
-    if (ok) void notifyPlayerSoldAction(playerId);
-    return ok;
+  const openClosedBids = (playerId: string) =>
+    callRpc(() => supabaseRef.current.rpc("open_sealed_bids", { p_player: playerId }));
+  const revealClosedBids = async (roundId: string) => {
+    // The reveal sets the leading bid in the DB; drop the local optimistic one
+    // so the sale form follows it.
+    setBidOverride(null);
+    await callRpc(() => supabaseRef.current.rpc("reveal_sealed_bids", { p_round: roundId }));
   };
+  const cancelClosedBids = (roundId: string) =>
+    callRpc(() => supabaseRef.current.rpc("cancel_sealed_bids", { p_round: roundId }));
 
   const onBlock = data.currentPlayer;
   const resultPending = data.result.status === null;
+  // Category bid cap for the on-block player (null = uncapped).
+  const cap = data.settings.bidCap[onBlock?.assigned_category ?? ""] || null;
+  const sealed = data.sealed;
 
   return (
     <div className="flex flex-col gap-6">
@@ -463,6 +462,17 @@ export function AuctioneerConsole({ initial }: { initial: AuctionSnapshot }) {
           {onBlock && status === "in_progress" && (
             resultPending ? (
               <>
+                {sealed ? (
+                  <ClosedBidPanel
+                    key={sealed.id}
+                    round={sealed}
+                    franchises={data.franchises}
+                    busy={busy}
+                    onReveal={() => revealClosedBids(sealed.id)}
+                    onCancel={() => cancelClosedBids(sealed.id)}
+                    onRebid={() => openClosedBids(onBlock.id)}
+                  />
+                ) : (
                 <LiveBidPanel
                   key={`bid-${onBlock.id}`}
                   franchises={data.franchises}
@@ -477,24 +487,27 @@ export function AuctioneerConsole({ initial }: { initial: AuctionSnapshot }) {
                       : 1000)
                   }
                   squadMax={data.settings.squadMax}
+                  cap={cap}
                   busy={busy}
                   onSetBid={setBid}
+                  onOpenClosedBids={() => openClosedBids(onBlock.id)}
                 />
+                )}
+                {sealed?.status !== "open" && (
                 <SellPanel
-                  key={onBlock.id}
+                  key={`${onBlock.id}-${sealed?.id ?? "open"}`}
+                  cap={sealed ? null : cap}
+                  closedMax={sealed?.max ?? null}
+                  tie={sealed?.tie ?? false}
                   franchises={data.franchises}
                   squadMax={data.settings.squadMax}
                   squadMin={data.settings.squadMin}
-                  rtmPerFranchise={data.settings.rtmPerFranchise}
-                  rtmMaxAgainst={data.settings.rtmMaxAgainst}
                   currentBid={currentBid}
                   busy={busy}
                   onSell={(fid, amt) => sell(onBlock.id, fid, amt)}
-                  onSellRtm={(rtmFid, primaryFid, amt) =>
-                    sellRtm(onBlock.id, rtmFid, primaryFid, amt)
-                  }
                   onUnsold={() => markUnsold(onBlock.id)}
                 />
+                )}
               </>
             ) : (
               <p className="rounded-sm border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
@@ -732,16 +745,21 @@ function LiveBidPanel({
   openingBid,
   defaultStep,
   squadMax,
+  cap,
   busy,
   onSetBid,
+  onOpenClosedBids,
 }: {
   franchises: FranchiseView[];
   currentBid: CurrentBid;
   openingBid: number;
   defaultStep: number;
   squadMax: number;
+  /** Open bidding stops here; closed bids take over. */
+  cap: number | null;
   busy: boolean;
   onSetBid: (amount: number | null, franchiseId: string | null) => void;
+  onOpenClosedBids: () => void;
 }) {
   // Step defaults to the on-block player's category step price (set in Auction
   // Setup); still fully editable live. Keyed by player in the parent, so it
@@ -750,7 +768,9 @@ function LiveBidPanel({
   const [overrideStr, setOverrideStr] = useState("");
 
   const hasBid = currentBid.amount != null;
-  const nextAmount = hasBid ? (currentBid.amount ?? 0) + step : openingBid;
+  const clamp = (n: number) => (cap != null ? Math.min(n, cap) : n);
+  const nextAmount = clamp(hasBid ? (currentBid.amount ?? 0) + step : openingBid);
+  const atCap = cap != null && (currentBid.amount ?? 0) >= cap;
 
   const tapTeam = (fid: string) => onSetBid(nextAmount, fid);
   const minusStep = () =>
@@ -760,7 +780,7 @@ function LiveBidPanel({
   const applyOverride = () => {
     const v = Number(overrideStr);
     if (overrideStr.trim() !== "" && Number.isFinite(v) && v >= 0) {
-      onSetBid(v, currentBid.franchise_id);
+      onSetBid(clamp(v), currentBid.franchise_id);
       setOverrideStr("");
     }
   };
@@ -821,10 +841,31 @@ function LiveBidPanel({
         )}
       </div>
 
-      {/* 16 team buttons */}
+      {atCap && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-accent bg-accent/10 px-4 py-3">
+          <p className="text-sm text-foreground">
+            <strong>Cap of ₹{formatMoney(cap)} reached.</strong> Open closed bidding
+            so franchises can submit from their portal, or confirm the sale below
+            if nobody else is interested.
+          </p>
+          <button
+            type="button"
+            onClick={onOpenClosedBids}
+            disabled={busy}
+            className="inline-flex items-center gap-2 rounded-sm bg-accent px-5 py-2.5 font-heading text-sm font-bold tracking-wide text-accent-foreground uppercase transition-opacity hover:opacity-90 disabled:opacity-50"
+          >
+            <Lock className="size-4" /> Open closed bids
+          </button>
+        </div>
+      )}
+
+      {/* Team buttons */}
       <div>
         <p className="mb-2 font-mono text-[10px] tracking-[0.16em] text-muted-foreground uppercase">
-          Tap the team that just bid → ₹{formatMoney(nextAmount)}
+          {atCap
+            ? "At the cap — tap a team only to correct who holds the bid"
+            : `Tap the team that just bid → ₹${formatMoney(nextAmount)}`}
+          {cap != null && !atCap && ` · cap ₹${formatMoney(cap)}`}
         </p>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
           {franchises.map((f) => {
@@ -913,32 +954,152 @@ function LiveBidPanel({
   );
 }
 
-/** Sale entry: amount + franchise select + guardrails, with an RTM path. */
+/** Closed-bid round: who has submitted while open, then the full reveal. */
+function ClosedBidPanel({
+  round,
+  franchises,
+  busy,
+  onReveal,
+  onCancel,
+  onRebid,
+}: {
+  round: SealedRound;
+  franchises: FranchiseView[];
+  busy: boolean;
+  onReveal: () => void;
+  onCancel: () => void;
+  onRebid: () => void;
+}) {
+  const [submitted, setSubmitted] = useState<Set<string>>(new Set());
+  const open = round.status === "open";
+
+  // Names only — amounts stay sealed from everyone, this console included.
+  useEffect(() => {
+    if (!open) return;
+    let stale = false;
+    void createClient()
+      .rpc("sealed_bid_submitters", { p_round: round.id })
+      .then(({ data }) => {
+        if (!stale && data) setSubmitted(new Set(data.map((r) => r.franchise_id)));
+      });
+    return () => {
+      stale = true;
+    };
+  }, [open, round.id, round.bidCount]);
+
+  return (
+    <div className="flex flex-col gap-4 rounded-xl border border-accent/50 bg-accent/5 p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="inline-flex items-center gap-2 font-mono text-[11px] tracking-[0.24em] text-accent uppercase">
+          <Lock className="size-4" /> Closed bids {open ? "open" : "revealed"}
+        </h3>
+        <span className="font-mono text-[11px] tracking-wider text-muted-foreground uppercase">
+          ₹{formatMoney(round.cap)}
+          {round.max != null ? ` to ₹${formatMoney(round.max)}` : " or more"} · {round.bidCount} received
+        </span>
+      </div>
+
+      {open ? (
+        <>
+          <p className="text-sm text-muted-foreground">
+            Franchises are submitting from their portal. Amounts stay hidden from
+            everyone, including you, until you reveal them. No more bids are
+            accepted after that.
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {franchises.map((f) => (
+              <span
+                key={f.id}
+                title={f.name}
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-sm border px-2 py-1 font-mono text-[11px] tracking-wider uppercase",
+                  submitted.has(f.id)
+                    ? "border-accent bg-accent/15 text-accent"
+                    : "border-border text-muted-foreground",
+                )}
+              >
+                {submitted.has(f.id) && <Lock className="size-3" />}
+                {f.short_code ?? f.name}
+              </span>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={onReveal}
+              disabled={busy || round.bidCount === 0}
+              className="inline-flex items-center gap-2 rounded-sm bg-accent px-6 py-2.5 font-heading text-sm font-bold tracking-wide text-accent-foreground uppercase transition-opacity hover:opacity-90 disabled:opacity-50"
+            >
+              {busy ? <Loader2 className="size-4 animate-spin" /> : <Gavel className="size-4" />}
+              Close &amp; reveal bids
+            </button>
+            <button
+              type="button"
+              onClick={onCancel}
+              disabled={busy}
+              className="inline-flex items-center gap-2 rounded-sm border border-border px-5 py-2.5 font-heading text-sm font-bold tracking-wide text-foreground uppercase transition-colors hover:border-[var(--closed)] hover:text-[var(--closed)] disabled:opacity-50"
+            >
+              <EyeOff className="size-4" /> Cancel closed bids
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <ClosedBidResults round={round} />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-foreground">
+              {round.tie ? (
+                <>
+                  <strong>It&apos;s a tie.</strong> Decide by toss or chit, then pick
+                  the winning team and amount below.
+                </>
+              ) : (
+                <>
+                  <strong>{round.bids[0]?.franchise_name}</strong> has the highest
+                  bid. Confirm the sale below.
+                </>
+              )}
+            </p>
+            <button
+              type="button"
+              onClick={onRebid}
+              disabled={busy}
+              className="inline-flex items-center gap-1 rounded-sm border border-border px-3 py-1.5 font-mono text-[11px] tracking-wider text-muted-foreground uppercase transition-colors hover:border-primary hover:text-primary disabled:opacity-50"
+            >
+              <RotateCcw className="size-3" /> New closed round
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Sale entry: amount + franchise select + guardrails. */
 function SellPanel({
   franchises,
   squadMax,
   squadMin,
-  rtmPerFranchise,
-  rtmMaxAgainst,
+  cap,
+  closedMax,
+  tie,
   currentBid,
   busy,
   onSell,
-  onSellRtm,
   onUnsold,
 }: {
   franchises: FranchiseView[];
   squadMax: number;
   squadMin: number;
-  rtmPerFranchise: number;
-  rtmMaxAgainst: number;
+  /** Open-bidding cap; null when uncapped or after a closed-bid reveal. */
+  cap: number | null;
+  /** Most a revealed closed-bid sale may be; null = no maximum. */
+  closedMax: number | null;
+  /** Closed bids tied: the admin picks the winner by hand. */
+  tie: boolean;
   currentBid: CurrentBid;
   busy: boolean;
   onSell: (franchiseId: string, amount: number) => void;
-  onSellRtm: (
-    rtmFranchiseId: string,
-    primaryFranchiseId: string,
-    amount: number,
-  ) => void;
   onUnsold: () => void;
 }) {
   // The sale fields follow the live bid automatically until the auctioneer
@@ -950,12 +1111,6 @@ function SellPanel({
   const [dirty, setDirty] = useState(false);
   const [amountOverride, setAmountOverride] = useState("");
   const [franchiseOverride, setFranchiseOverride] = useState("");
-
-  // RTM: when the old franchise matches the final (revised) bid, the player goes
-  // to them instead of the primary bidder. The "winning franchise" above is the
-  // PRIMARY bidder in that case; the RTM team is chosen separately below.
-  const [rtm, setRtm] = useState(false);
-  const [rtmFranchiseId, setRtmFranchiseId] = useState("");
 
   const amountStr = dirty ? amountOverride : liveAmountStr;
   const franchiseId = dirty ? franchiseOverride : liveFranchiseId;
@@ -985,32 +1140,10 @@ function SellPanel({
       ? squadMin - (selected.squadCount + 1)
       : 0;
 
-  // --- RTM eligibility -------------------------------------------------------
-  // A franchise can exercise RTM if it played Season 1 and still has an RTM
-  // spare. It can't be the primary bidder, and it needs purse + squad room.
-  const rtmEligible = franchises.filter(
-    (f) =>
-      f.played_season_1 &&
-      f.rtm_used < rtmPerFranchise &&
-      f.id !== franchiseId,
-  );
-  const rtmTeam = franchises.find((f) => f.id === rtmFranchiseId) ?? null;
-  const primaryMaxedOut =
-    !!selected && selected.rtm_against_count >= rtmMaxAgainst;
-  const rtmFull = rtmTeam ? rtmTeam.squadCount >= squadMax : false;
-  const rtmInsufficient =
-    rtmTeam && validAmount ? rtmTeam.purse_remaining < amount : false;
+  const overCap = cap != null && validAmount && amount > cap;
+  const overMax = closedMax != null && validAmount && amount > closedMax;
 
-  const canSell = !!selected && validAmount && !full && !insufficient && !busy;
-  const canSellRtm =
-    !!selected &&
-    !!rtmTeam &&
-    validAmount &&
-    !primaryMaxedOut &&
-    !rtmFull &&
-    !rtmInsufficient &&
-    !busy;
-
+  const canSell = !!selected && validAmount && !full && !insufficient && !overCap && !overMax && !busy;
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-accent/40 bg-accent/5 p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1044,7 +1177,7 @@ function SellPanel({
         </label>
         <label className="flex flex-col gap-1">
           <span className="font-mono text-[10px] tracking-[0.16em] text-muted-foreground uppercase">
-            {rtm ? "Primary bidder (final bid)" : "Winning franchise"}
+            {tie ? "Winning franchise (toss / chit)" : "Winning franchise"}
           </span>
           <select
             value={franchiseId}
@@ -1062,84 +1195,29 @@ function SellPanel({
         </label>
       </div>
 
-      {/* RTM toggle + old-franchise picker */}
-      <div className="flex flex-col gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3">
-        <label className="flex cursor-pointer items-center gap-2.5">
-          <input
-            type="checkbox"
-            checked={rtm}
-            onChange={(e) => setRtm(e.target.checked)}
-            className="size-4 accent-[var(--primary)]"
-          />
-          <span className="inline-flex items-center gap-1.5 font-heading text-sm font-bold tracking-wide text-primary uppercase">
-            <Repeat className="size-4" /> Player taken via RTM
-          </span>
-        </label>
-
-        {rtm && (
-          <>
-            <p className="font-mono text-[10px] tracking-wider text-muted-foreground">
-              After the primary bidder&apos;s revised bid, the old franchise
-              matches it and takes the player at ₹{formatMoney(amount || 0)}.
-            </p>
-            <label className="flex flex-col gap-1">
-              <span className="font-mono text-[10px] tracking-[0.16em] text-muted-foreground uppercase">
-                RTM team (old franchise)
-              </span>
-              <select
-                value={rtmFranchiseId}
-                onChange={(e) => setRtmFranchiseId(e.target.value)}
-                className="w-full rounded-sm border border-input bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary"
-              >
-                <option value="">Select RTM team…</option>
-                {rtmEligible.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.short_code ? `${f.short_code} · ` : ""}
-                    {f.name} — ₹{formatMoney(f.purse_remaining)} ·{" "}
-                    {f.squadCount}/{squadMax}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {rtmEligible.length === 0 && (
-              <p className="text-xs text-[var(--closed)]">
-                No franchise is eligible — a returning (Season 1) team with its
-                RTM still unused is needed. Mark Season 1 teams in Auction Setup.
-              </p>
-            )}
-            {primaryMaxedOut && (
-              <p className="text-xs text-[var(--closed)]">
-                {rtmMaxAgainst} RTMs have already been used against {selected?.name}
-                {" "}— no further RTM can be used against them.
-              </p>
-            )}
-            {rtmFull && (
-              <p className="text-xs text-[var(--closed)]">
-                {rtmTeam?.name} is already at the squad maximum ({squadMax}).
-              </p>
-            )}
-            {rtmInsufficient && (
-              <p className="text-xs text-[var(--closed)]">
-                {rtmTeam?.name} only has ₹{formatMoney(rtmTeam?.purse_remaining)}{" "}
-                left — not enough for ₹{formatMoney(amount)}.
-              </p>
-            )}
-          </>
-        )}
-      </div>
-
-      {!rtm && full && (
+      {overMax && (
+        <p className="text-xs text-[var(--closed)]">
+          Closed bids for this category can&apos;t go above ₹{formatMoney(closedMax)}.
+        </p>
+      )}
+      {overCap && (
+        <p className="text-xs text-[var(--closed)]">
+          That&apos;s above the ₹{formatMoney(cap)} cap for this category. Use closed
+          bids to go higher.
+        </p>
+      )}
+      {full && (
         <p className="text-xs text-[var(--closed)]">
           {selected?.name} is already at the squad maximum ({squadMax}). Cannot buy.
         </p>
       )}
-      {!rtm && insufficient && (
+      {insufficient && (
         <p className="text-xs text-[var(--closed)]">
           {selected?.name} only has ₹{formatMoney(selected?.purse_remaining)} left —
           not enough for ₹{formatMoney(amount)}.
         </p>
       )}
-      {!rtm && !full && !insufficient && shortfall > 0 && (
+      {!full && !insufficient && shortfall > 0 && (
         <p className="text-xs text-amber-500">
           Heads up: {selected?.name} will still need {shortfall} more to reach the{" "}
           {squadMin}-player minimum.
@@ -1147,21 +1225,6 @@ function SellPanel({
       )}
 
       <div className="flex flex-wrap gap-3">
-        {rtm ? (
-          <button
-            type="button"
-            onClick={() =>
-              selected &&
-              rtmTeam &&
-              onSellRtm(rtmTeam.id, selected.id, amount)
-            }
-            disabled={!canSellRtm}
-            className="inline-flex items-center gap-2 rounded-sm bg-primary px-6 py-2.5 font-heading text-sm font-bold tracking-wide text-primary-foreground uppercase transition-opacity hover:opacity-90 disabled:opacity-50"
-          >
-            {busy ? <Loader2 className="size-4 animate-spin" /> : <Repeat className="size-4" />}
-            Confirm RTM Sale
-          </button>
-        ) : (
           <button
             type="button"
             onClick={() => selected && onSell(selected.id, amount)}
@@ -1171,7 +1234,6 @@ function SellPanel({
             {busy ? <Loader2 className="size-4 animate-spin" /> : <Flag className="size-4" />}
             Confirm Sale
           </button>
-        )}
         <button
           type="button"
           onClick={onUnsold}
@@ -1264,12 +1326,14 @@ function TopupRow({
             disabled={busy}
             onClick={() => onTopup(1)}
           />
-          <TopupButton
-            used={f.topup_2_used}
-            amount={topup2}
-            disabled={busy}
-            onClick={() => onTopup(2)}
-          />
+          {topup2 > 0 && (
+            <TopupButton
+              used={f.topup_2_used}
+              amount={topup2}
+              disabled={busy}
+              onClick={() => onTopup(2)}
+            />
+          )}
         </div>
       </div>
 

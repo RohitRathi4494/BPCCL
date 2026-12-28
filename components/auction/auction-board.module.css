@@ -1,0 +1,67 @@
+/* Second auction screen. Same 16:9 container-query stage and navy + gold
+   palette as auction-display.module.css, so the two venue screens match. */
+
+.root {
+  min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 16px;
+  background: radial-gradient(120% 120% at 50% 0%, #0a1f45, #040c1f 72%);
+  --gold: #ecc766; --green: #2bd46e; --muted: #9fb4d6;
+  --line: rgba(236, 199, 102, 0.28);
+  --panel: linear-gradient(170deg, rgba(20, 48, 96, 0.92), rgba(7, 22, 52, 0.95));
+  --cond: "Barlow Condensed", "Oswald", "Arial Narrow", sans-serif;
+  color: #f3f7ff; font-family: var(--cond);
+}
+.stage {
+  position: relative; width: min(100vw - 32px, calc((100dvh - 32px) * 16 / 9)); aspect-ratio: 16 / 9;
+  background: #07173a; border-radius: 10px; overflow: hidden; container-type: size;
+}
+.bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.frame { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 1.8cqh; padding: 2.4cqh 0; }
+
+.top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 2.6cqw; flex: none; }
+.logo { height: 10cqh; width: auto; }
+.title { margin: 0; font-family: var(--cond); font-weight: 800; font-size: 7cqh; line-height: 1; text-transform: uppercase; letter-spacing: 0.05em; color: var(--gold); }
+.total { justify-self: end; font-weight: 700; font-size: 2.8cqh; text-transform: uppercase; color: #fff; background: rgba(4, 14, 36, 0.88); padding: 0.6cqh 1.2cqw; border-radius: 1.2cqh; }
+.total b { font-size: 4.6cqh; color: #fff; font-variant-numeric: tabular-nums; }
+
+.sales { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.15fr 1fr; gap: 1.6cqw; padding: 0 2.6cqw; }
+.latest { display: flex; min-width: 0; min-height: 0; overflow: hidden; background: var(--panel); border: 2px solid var(--green); border-radius: 2cqh; animation: arrive 0.6s ease-out; }
+@keyframes arrive { from { opacity: 0; transform: translateY(2cqh); } }
+.latestPhoto { flex: none; height: 100%; aspect-ratio: 4 / 5; display: grid; place-items: center; background: rgba(255, 255, 255, 0.05); font-weight: 800; font-size: 14cqh; color: rgba(255, 255, 255, 0.25); }
+.latestPhoto img { width: 100%; height: 100%; min-height: 0; object-fit: cover; object-position: top; }
+.latestBody { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1.4cqh; padding: 2cqh 1.8cqw; }
+.tag { font-weight: 800; font-size: 2.2cqh; text-transform: uppercase; letter-spacing: 0.08em; line-height: 1; color: #06230f; background: var(--green); padding: 0.7cqh 1cqw; border-radius: 0.8cqh; }
+.latestName { font-weight: 800; font-size: 5.4cqh; line-height: 1; text-transform: uppercase; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.category { font-weight: 700; font-size: 2.6cqh; text-transform: uppercase; color: var(--gold); line-height: 1; }
+.latestPrice { font-weight: 800; font-size: 7.4cqh; line-height: 1; color: var(--green); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.latestTeam { display: flex; align-items: center; gap: 0.8cqw; font-weight: 700; font-size: 3cqh; line-height: 1.05; text-transform: uppercase; }
+
+.earlier { list-style: none; margin: 0; padding: 0; min-width: 0; min-height: 0; display: grid; grid-template-rows: repeat(6, minmax(0, 1fr)); gap: 0.9cqh; }
+.row { display: flex; align-items: center; gap: 1cqw; min-width: 0; padding: 0 1.2cqw 0 0.6cqw; background: var(--panel); border: 1px solid var(--line); border-radius: 1.2cqh; }
+.rowPhoto { flex: none; height: 6.4cqh; width: 6.4cqh; border-radius: 0.8cqh; overflow: hidden; display: grid; place-items: center; background: rgba(255, 255, 255, 0.08); font-weight: 800; font-size: 2.6cqh; color: var(--muted); }
+.rowPhoto img { width: 100%; height: 100%; min-height: 0; object-fit: cover; object-position: top; }
+.rowText { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.1; text-transform: uppercase; }
+.rowText b { font-weight: 700; font-size: 3cqh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rowText span { font-size: 2.1cqh; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rowPrice { font-weight: 800; font-size: 3.6cqh; color: var(--green); white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.empty { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.4cqh; font-weight: 800; font-size: 8cqh; line-height: 1; text-transform: uppercase; }
+.empty small { font-weight: 500; font-size: 2.8cqh; text-transform: none; color: var(--muted); }
+
+.crest { height: 6cqh; width: 6cqh; object-fit: contain; flex: none; }
+.crestText { font-weight: 800; color: var(--gold); }
+
+.marquee { flex: none; display: flex; height: 10.5cqh; background: rgba(4, 14, 36, 0.94); border-block: 1px solid var(--line); }
+.marqueeLabel { flex: none; margin: 0; font-family: var(--cond); width: 13cqw; display: grid; place-items: center; text-align: center; font-weight: 800; font-size: 2.6cqh; line-height: 1; text-transform: uppercase; color: #0a1f45; background: var(--gold); }
+.marqueeWindow { flex: 1; min-width: 0; overflow: hidden; }
+.track { display: flex; width: max-content; height: 100%; animation: slide linear infinite; will-change: transform; }
+.half { display: flex; align-items: center; flex: none; min-width: 87cqw; }
+@keyframes slide { to { transform: translateX(-50%); } }
+.item { display: inline-flex; align-items: center; gap: 1.1cqw; padding: 0 2cqw; white-space: nowrap; font-size: 3.2cqh; border-right: 2px solid var(--line); }
+.item b { font-weight: 800; font-size: 3.8cqh; text-transform: uppercase; }
+.item em { font-style: normal; font-weight: 800; font-size: 4cqh; color: var(--green); font-variant-numeric: tabular-nums; }
+
+@media (prefers-reduced-motion: reduce) {
+  .latest { animation: none; }
+  .track { animation: none; }
+  .marqueeWindow { overflow-x: auto; }
+}

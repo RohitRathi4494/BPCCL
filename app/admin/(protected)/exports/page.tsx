@@ -48,7 +48,7 @@ export default async function AdminExportsPage() {
     supabase
       .from("squad_members")
       .select("*", { count: "exact", head: true })
-      .in("acquisition_type", ["owner", "retention", "legend"])
+      .in("acquisition_type", ["owner", "retention"])
       .then((r) => r.count ?? 0),
     count(supabase, "wishlists"),
   ]);
@@ -90,7 +90,7 @@ export default async function AdminExportsPage() {
       dataset: "squad-list",
       title: "Squad List",
       description:
-        "A lean sheet — S.No, team, player, age category (30–below 35 / 35 & above) and category type (A+/A/B/Legend).",
+        "A lean sheet — S.No, team, player, age category (30–below 35 / 35 & above) and category type (Marquee/A/B).",
       icon: <ClipboardList className="size-5" />,
       count: squad,
     },

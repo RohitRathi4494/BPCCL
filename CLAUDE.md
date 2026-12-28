@@ -62,7 +62,17 @@ live in the single-row **`league_settings`** table and are admin-editable. Curre
   `AGE_AS_OF` (1 Jan 2027).
 - **Matchday:** up to **13** players (`matchday_size`); matchday-13 category cap max 1 Marquee / 6 A / 6 B
   (`matchday_category_cap`). Specialist roles: 1 batting-only + 1 bowling-only within the 13.
-- **Default purse / top-ups:** `default_purse`, `topup_1`, `topup_2` in `league_settings`.
+- **Purse / top-up:** 250,000 per team (`default_purse`); ONE top-up — the paid ₹50k top-up — worth
+  +100,000 points (`topup_1`). `topup_2` = 0, which hides it.
+- **Bid cap + closed bids:** `bid_cap` and `closed_bid_max` (per category, blank/0 = none; edited in Auction
+  Setup). Marquee and Category A: cap 75,000, closed bids 75,000–100,000. Category B: cap 50,000, closed
+  bids 50,000–75,000. Open bidding
+  stops at the cap, then staff open a closed-bid round: each franchise submits one final bid from its portal
+  (min = cap, max = `closed_bid_max` or the purse if smaller). Amounts are hidden by RLS from everyone, admin included, until revealed. Highest
+  wins; ties are settled by toss/chit and assigned by the admin. `sell_player` refuses above-cap sales
+  without a revealed round.
+- **Non-playing owners:** names only (`non_playing_owners`), no purse deduction, no squad slot.
+- **No Legend slot and no RTM** in this league (removed 29 Dec 2026; their DB columns remain, unused).
 - **NOT yet auto-enforced (manual for now):** the Core-5 composition cap, the matchday-13 category cap,
   the 30–34 per-team cap, and the specialist-role rules are stored as settings but not enforced by the
   auction console / a matchday module yet.
@@ -108,6 +118,7 @@ Do not introduce a separate custom Node/Express/Socket.io real-time server — S
                            auction, squads, fixtures, post-auction, announcements, exports
   /franchise            -> franchise-owner portal (role-gated)
   /auction/display       -> read-only big-screen spectator view
+  /auction/board         -> second venue screen: recent sales + purse / squad marquees
   /auction/ticker        -> transparent OBS/vMix lower-third overlay
   /pools, /pools/edit     -> pool-creation screen (public display + admin editor)
 /components            -> shared UI components
@@ -169,16 +180,16 @@ All of the following were built for USCL and carry over unchanged in behaviour:
 - **Admin registration review** — email/password login, status tabs + search + pagination, detail page
   with approve/reject + category assignment, inline edit of age/stats, Aadhaar admin-verification (images
   not stored).
-- **Admin-driven auction** — setup (lock up to 3 owners + 2 retentions + 1 legend per franchise, per-
-  category base/owner/retention/legend/step prices, Season-1/RTM flags); console (category flow, sell /
-  unsold / top-ups / undo / RTM / release, purse + squad guardrails, reset/reopen); all as system-of-
+- **Admin-driven auction** — setup (lock up to 3 owners + 2 retentions per franchise, non-playing
+  owners, per-category base/owner/retention/step prices and bid caps); console (category flow, sell /
+  unsold / top-up / undo / closed bids / release, purse + squad guardrails, reset/reopen); all as system-of-
   record for verbal bidding.
 - **Auction big screen** `/auction/display` — projector layout (current player, SOLD/UNSOLD, purse board,
   sponsor strips), confetti on sale.
 - **OBS/vMix ticker** `/auction/ticker` — transparent broadcast lower-third.
 - **Pools screen** `/pools` (+ `/pools/edit`) — drag team crests into two groups; realtime-broadcast sync.
 - **Post-auction squad edits** — admin release / add / replace for auction-bought players.
-- **Franchise portal** `/franchise` — My Squad (with contacts), unsold players, wishlist, category tallies.
+- **Franchise portal** `/franchise` — live Auction tab (all teams' purses + squads, closed-bid form), My Squad (with contacts), unsold players, wishlist, category tallies.
 - **Public franchises/squads** `/franchises` — each team's squad (no prices), owners, display order.
 - **Fixtures + points table** — admin CRUD (`/admin/fixtures`), public `/fixtures` (schedule by day +
   per-group points table), groups Boundary/Wicket, manual NRR tiebreak.

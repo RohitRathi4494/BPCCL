@@ -28,6 +28,9 @@ import {
   updateWishlist,
 } from "@/app/franchise/actions";
 import { createClient } from "@/lib/supabase/client";
+import { useAuction } from "@/lib/auction/use-auction";
+import type { AuctionSnapshot } from "@/lib/auction/snapshot";
+import { AuctionTab } from "@/components/franchise/auction-tab";
 import { AGE_BUCKETS, ROLE_GROUPS, ageBucketOf } from "@/lib/registration";
 import { cn } from "@/lib/utils";
 import type { PoolPlayer } from "@/lib/types";
@@ -36,7 +39,7 @@ import type { WishlistEntry, SquadEntry } from "@/lib/queries/franchise";
 const inr = (n: number) => new Intl.NumberFormat("en-IN").format(n);
 
 // Preferred display order for category filter options.
-const CATEGORY_ORDER = ["Legend", "Category A+", "Category A", "Category B"];
+const CATEGORY_ORDER = ["Marquee", "Category A", "Category B"];
 
 // Normalise a player's category to a stable bucket key (null/blank → the
 // "Uncategorised" bucket) so counts and filters line up.
@@ -50,7 +53,7 @@ type Franchise = {
   purse_remaining: number;
 };
 
-type Tab = "pool" | "wishlist" | "squad";
+type Tab = "auction" | "pool" | "wishlist" | "squad";
 
 type WishlistAction =
   | { type: "add"; entry: WishlistEntry }
@@ -254,12 +257,14 @@ export function FranchiseDashboard({
   soldIds: initialSoldIds,
   wishlist,
   squad: initialSquad,
+  auction: initialAuction,
 }: {
   franchise: Franchise;
   pool: PoolPlayer[];
   soldIds: string[];
   wishlist: WishlistEntry[];
   squad: SquadEntry[];
+  auction: AuctionSnapshot;
 }) {
   // Live auction data (sold players, this franchise's squad, its purse) is kept
   // in client state and refetched directly from Supabase on realtime events —
@@ -272,7 +277,14 @@ export function FranchiseDashboard({
     total: franchise.purse_total,
     remaining: franchise.purse_remaining,
   });
-  const [tab, setTab] = useState<Tab>("pool");
+  // Live auction room (all teams, player on the block, closed bids).
+  const { data: auction, live, refetch: refetchAuction } = useAuction(initialAuction);
+  const auctionLive =
+    auction.state.status === "in_progress" || auction.state.status === "paused";
+  const closedBidWaiting =
+    auction.sealed?.status === "open" &&
+    !auction.sealed.bids.some((b) => b.franchise_id === franchise.id);
+  const [tab, setTab] = useState<Tab>(auctionLive ? "auction" : "pool");
   const [query, setQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
@@ -538,7 +550,8 @@ export function FranchiseDashboard({
     });
   };
 
-  const tabs: { key: Tab; label: string; count: number }[] = [
+  const tabs: { key: Tab; label: string; count?: number }[] = [
+    { key: "auction", label: "Auction" },
     { key: "pool", label: "Unsold Players", count: availablePool.length },
     { key: "wishlist", label: "Wishlist", count: localWishlist.length },
     { key: "squad", label: "My Squad", count: squad.length },
@@ -567,10 +580,43 @@ export function FranchiseDashboard({
             )}
           >
             {t.label}
-            <span className="font-mono text-xs text-muted-foreground">{t.count}</span>
+            {t.key === "auction" ? (
+              auctionLive && (
+                <span className="rounded-sm bg-crimson px-1.5 py-0.5 text-[10px] font-bold text-white uppercase">
+                  Live
+                </span>
+              )
+            ) : (
+              <span className="font-mono text-xs text-muted-foreground">{t.count}</span>
+            )}
           </button>
         ))}
       </div>
+
+      {/* Closed bids are time-critical: prompt from whichever tab is open. */}
+      {closedBidWaiting && tab !== "auction" && (
+        <button
+          type="button"
+          onClick={() => setTab("auction")}
+          className="flex items-center justify-between gap-3 rounded-lg border-2 border-accent bg-accent/10 px-4 py-3 text-left text-sm text-foreground"
+        >
+          <span>
+            <strong>Closed bidding is open</strong>
+            {auction.currentPlayer && ` for ${auction.currentPlayer.full_name}`}.
+          </span>
+          <span className="shrink-0 font-bold text-accent">Place your bid</span>
+        </button>
+      )}
+
+      {/* ---- Live auction ---- */}
+      {tab === "auction" && (
+        <AuctionTab
+          data={auction}
+          live={live}
+          franchiseId={franchise.id}
+          onChanged={refetchAuction}
+        />
+      )}
 
       {/* ---- Player Pool ---- */}
       {tab === "pool" && (

@@ -55,11 +55,11 @@ const ROTATE_MS = 4500;
  */
 export function AuctionTicker({ initial }: { initial: AuctionSnapshot }) {
   const { data } = useAuction(initial);
-  const { currentPlayer, currentBid, result, franchises, settings } = data;
+  const { currentPlayer, currentBid, result, sealed, franchises, settings } = data;
 
   const category = currentPlayer?.assigned_category ?? null;
   const baseValue =
-    (category && settings.basePrice[category]) || settings.basePrice["Legend"] || 0;
+    (category && settings.basePrice[category]) || 0;
 
   // The leading franchise (highest live bid) — pinned atop the board.
   const leaderId = currentBid.franchise_id;
@@ -98,7 +98,7 @@ export function AuctionTicker({ initial }: { initial: AuctionSnapshot }) {
 
   if (result.status === "sold") {
     bidBoxClass = `${styles.bidBox} ${styles.bidBoxSold}`;
-    bidLabel = result.via_rtm ? "Sold · RTM" : "Sold";
+    bidLabel = "Sold";
     bidAmount = result.amount;
     bidTeam = result.franchise_name;
   } else if (result.status === "unsold") {
@@ -106,6 +106,13 @@ export function AuctionTicker({ initial }: { initial: AuctionSnapshot }) {
     bidLabel = "Unsold";
     bidAmount = null;
     bidTeam = null;
+  } else if (sealed?.status === "open") {
+    bidLabel = "Closed Bids Open";
+    bidAmount = sealed.cap;
+    bidTeam = `${sealed.bidCount} received`;
+  } else if (sealed?.status === "revealed") {
+    bidLabel = "Highest Closed Bid";
+    if (sealed.tie) bidTeam = "Tie";
   }
 
   const roles = (currentPlayer?.roles ?? []).slice(0, 3);

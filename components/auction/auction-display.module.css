@@ -181,7 +181,6 @@
 .bidderTeam { display: flex; align-items: center; gap: 1cqw; }
 .bidderTeam img { height: 6cqh; width: 6cqh; object-fit: contain; }
 .bidderName { font-family: var(--cond); font-weight: 800; text-transform: uppercase; font-size: 3cqh; letter-spacing: 0.02em; color: #fff; text-align: center; }
-.rtmTag { font-family: var(--cond); font-weight: 800; font-size: 1.4cqh; letter-spacing: 0.12em; color: #0a1f45; background: var(--gold); padding: 0.3cqh 0.8cqw; border-radius: 999px; }
 .bidbarStatus { font-family: var(--cond); font-weight: 800; text-transform: uppercase; font-size: 3cqh; letter-spacing: 0.06em; color: var(--muted); text-align: center; }
 
 /* ---------- Recently sold feed (under profile, left column row 2) ---------- */
@@ -235,6 +234,19 @@
 .paused { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; background: rgba(4, 12, 31, 0.86); backdrop-filter: blur(4px); }
 .pausedTitle { font-family: var(--cond); font-weight: 800; text-transform: uppercase; font-size: clamp(3rem, 9vw, 8rem); letter-spacing: 0.2em; color: var(--ink); }
 .pausedSub { font-family: var(--cond); font-size: clamp(0.9rem, 2vw, 1.4rem); letter-spacing: 0.24em; text-transform: uppercase; color: var(--muted); }
+
+/* ---------- Closed-bid reveal: covers the stage until the sale is recorded ---------- */
+.reveal { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.6cqh; padding: 4cqh 6cqw; background: rgba(4, 12, 31, 0.93); }
+.revealTitle { font-family: var(--cond); font-weight: 800; text-transform: uppercase; font-size: 8cqh; letter-spacing: 0.06em; line-height: 1; color: var(--gold); }
+.revealSub { font-family: var(--cond); font-weight: 700; text-transform: uppercase; font-size: 3.4cqh; letter-spacing: 0.06em; color: #fff; }
+.revealGrid { list-style: none; margin: 1.5cqh 0 0; padding: 0; width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 1.2cqh 1.6cqw; }
+.revealRow { display: flex; align-items: center; gap: 1.2cqw; min-width: 0; padding: 0.9cqh 1.4cqw; background: var(--panel); border: 1px solid var(--line); border-radius: 1.2cqh; font-family: var(--cond); text-transform: uppercase; }
+.revealRow img { height: 5.4cqh; width: 5.4cqh; object-fit: contain; flex: none; }
+.revealRow span { flex: 1; min-width: 0; font-weight: 700; font-size: 2.8cqh; line-height: 1.05; color: #fff; }
+.revealRow b { font-weight: 800; font-size: 3.8cqh; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--gold); }
+.revealTop { grid-column: 1 / -1; border: 2px solid var(--green); }
+.revealTop span { font-size: 4.2cqh; }
+.revealTop b { font-size: 6cqh; color: var(--green); }
 
 @media (prefers-reduced-motion: reduce) {
   .livePill .dot { animation: none; }

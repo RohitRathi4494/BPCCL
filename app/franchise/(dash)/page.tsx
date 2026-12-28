@@ -5,15 +5,18 @@ import {
   getSquad,
   getSoldPlayerIds,
 } from "@/lib/queries/franchise";
+import { createClient } from "@/lib/supabase/server";
+import { fetchAuctionSnapshot } from "@/lib/auction/snapshot";
 import { FranchiseDashboard } from "@/components/franchise/franchise-dashboard";
 
 export default async function FranchiseDashboardPage() {
   const { franchise } = await requireFranchiseOwner();
   const pool = await getApprovedPool();
-  const [wishlist, squad, soldIds] = await Promise.all([
+  const [wishlist, squad, soldIds, auction] = await Promise.all([
     getWishlist(pool),
     getSquad(franchise.id, pool),
     getSoldPlayerIds(),
+    createClient().then(fetchAuctionSnapshot),
   ]);
 
   return (
@@ -28,6 +31,7 @@ export default async function FranchiseDashboardPage() {
       soldIds={soldIds}
       wishlist={wishlist}
       squad={squad}
+      auction={auction}
     />
   );
 }

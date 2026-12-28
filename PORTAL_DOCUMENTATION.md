@@ -1868,3 +1868,24 @@ admin presigned-view + delete-after-verify (see payment migration above).
 
 *End of document. Keep this file updated as features land — treat it as the living, complete reference
 alongside `CLAUDE.md`'s change log.*
+
+---
+
+## Season 1 auction rules update (29 Dec 2026)
+
+Migration `20261229000000_closed_bids_purse_and_setup`. **Where this conflicts with anything above (Legend
+slot, RTM, 175,000 purse, two top-ups), this section wins.**
+
+- **Purse:** 250,000. One top-up (paid ₹50k) adds 100,000 points.
+- **Removed:** Legend lock and RTM, including the `sell_player_rtm` RPC.
+- **Non-playing owners:** added by name in Auction Setup. No purse deduction, no squad slot.
+- **Bid caps:** Auction Setup → *Auction bidding per category* → *Bid cap* and *Closed bid max*. Marquee and
+  Category A: 75,000 cap, closed bids up to 100,000. Category B: 50,000 cap, closed bids up to 75,000.
+- **Closed bids:** at the cap the console offers *Open closed bids* → franchises submit in portal → *Auction* →
+  *Close & reveal bids* → confirm the sale (winner prefilled; on a tie, pick the team after the toss/chit).
+  *Cancel closed bids* returns to the open-bidding leader. Moving to another player cancels an open round.
+- **Fallback:** if portals are unreachable at the venue, clear that category's cap in Auction Setup and take
+  the bids by hand.
+- **Second screen:** `/auction/board`, linked from the console.
+- **RPCs:** `open_sealed_bids`, `submit_sealed_bid`, `sealed_bid_submitters`, `reveal_sealed_bids`,
+  `cancel_sealed_bids`. **Tables:** `sealed_bid_rounds`, `sealed_bids`, `non_playing_owners`.

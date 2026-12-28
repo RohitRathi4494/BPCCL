@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Loader2, X, Crown, Lock, Star, ArrowLeft, Check, Repeat } from "lucide-react";
+import { Loader2, X, Crown, Lock, ArrowLeft, Check, Plus, UserRound } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuction } from "@/lib/auction/use-auction";
 import {
@@ -44,9 +44,10 @@ export function AuctionSetup({ initial }: { initial: AuctionSnapshot }) {
 
   const retentionPrices = data.settings.retentionBasePrice;
   const ownerPrices = data.settings.ownerBasePrice;
-  const legendPrices = data.settings.legendBasePrice;
   const basePrices = data.settings.basePrice;
   const stepPrices = data.settings.stepPrice;
+  const bidCaps = data.settings.bidCap;
+  const closedMaxes = data.settings.closedBidMax;
 
   async function run(
     key: string,
@@ -68,7 +69,7 @@ export function AuctionSetup({ initial }: { initial: AuctionSnapshot }) {
   const lock = (
     franchiseId: string,
     playerId: string,
-    type: "owner" | "retention" | "legend",
+    type: "owner" | "retention",
   ) =>
     run(`${franchiseId}:${type}`, () =>
       supabaseRef.current.rpc("lock_squad_member", {
@@ -83,30 +84,21 @@ export function AuctionSetup({ initial }: { initial: AuctionSnapshot }) {
       supabaseRef.current.rpc("unlock_squad_member", { p_player: playerId }),
     );
 
-  // Mark / unmark a squad member as "also an owner" for display (admin RLS on
-  // squad_members). Keeps their lock type + category — only the portal label.
-  const setOwnerFlag = (playerId: string, value: boolean) =>
-    run(`owner:${playerId}`, () =>
+  // Non-playing owners are names only: no player record, purse or squad slot.
+  const addNonPlayingOwner = (franchiseId: string, name: string) =>
+    run(`${franchiseId}:npo`, () =>
       supabaseRef.current
-        .from("squad_members")
-        .update({ display_as_owner: value })
-        .eq("player_id", playerId),
+        .from("non_playing_owners")
+        .insert({ franchise_id: franchiseId, name }),
     );
-
-  // Mark / unmark a franchise as a returning Season 1 team (admin RLS on
-  // franchises). Only existing teams get an RTM.
-  const setSeason1 = (franchiseId: string, value: boolean) =>
-    run(`s1:${franchiseId}`, () =>
-      supabaseRef.current
-        .from("franchises")
-        .update({ played_season_1: value })
-        .eq("id", franchiseId),
+  const removeNonPlayingOwner = (id: string) =>
+    run(`npo:${id}`, () =>
+      supabaseRef.current.from("non_playing_owners").delete().eq("id", id),
     );
 
   const savePrices = (
     owner: Record<string, number>,
     retention: Record<string, number>,
-    legend: Record<string, number>,
   ) => {
     if (!data.settings.id) return;
     return run("base-prices", () =>
@@ -115,7 +107,6 @@ export function AuctionSetup({ initial }: { initial: AuctionSnapshot }) {
         .update({
           owner_base_price: owner,
           retention_base_price: retention,
-          legend_base_price: legend,
         })
         .eq("id", data.settings.id!),
     );
@@ -124,12 +115,14 @@ export function AuctionSetup({ initial }: { initial: AuctionSnapshot }) {
   const saveBidding = (
     base: Record<string, number>,
     step: Record<string, number>,
+    cap: Record<string, number>,
+    closedMax: Record<string, number>,
   ) => {
     if (!data.settings.id) return;
     return run("bidding-prices", () =>
       supabaseRef.current
         .from("league_settings")
-        .update({ base_price: base, step_price: step })
+        .update({ base_price: base, step_price: step, bid_cap: cap, closed_bid_max: closedMax })
         .eq("id", data.settings.id!),
     );
   };
@@ -142,10 +135,11 @@ export function AuctionSetup({ initial }: { initial: AuctionSnapshot }) {
             Auction Setup
           </h1>
           <p className="text-sm text-muted-foreground">
-            Lock each franchise&apos;s pre-auction squad — up to 3 owners, 2
-            retentions and 1 legend. Their per-category base price is deducted
+            Lock each franchise&apos;s pre-auction squad — up to 3 playing
+            owners and 2 retentions. Their per-category base price is deducted
             from the purse, and they count toward the {data.settings.squadMin}
-            -player minimum.
+            -player minimum. Non-playing owners are free and don&apos;t take a
+            squad slot.
           </p>
         </div>
         <Link
@@ -158,11 +152,10 @@ export function AuctionSetup({ initial }: { initial: AuctionSnapshot }) {
 
       {/* Owner + retention base-price editor */}
       <BasePricePanel
-        key={JSON.stringify([ownerPrices, retentionPrices, legendPrices])}
+        key={JSON.stringify([ownerPrices, retentionPrices])}
         categories={data.settings.categories}
         ownerPrices={ownerPrices}
         retentionPrices={retentionPrices}
-        legendPrices={legendPrices}
         busy={busyId === "base-prices"}
         canEdit={!!data.settings.id}
         onSave={savePrices}
@@ -170,22 +163,15 @@ export function AuctionSetup({ initial }: { initial: AuctionSnapshot }) {
 
       {/* Auction bidding: opening base price + step per category */}
       <BiddingPricePanel
-        key={JSON.stringify([basePrices, stepPrices])}
+        key={JSON.stringify([basePrices, stepPrices, bidCaps, closedMaxes])}
         categories={data.settings.categories}
         basePrices={basePrices}
         stepPrices={stepPrices}
+        bidCaps={bidCaps}
+        closedMaxes={closedMaxes}
         busy={busyId === "bidding-prices"}
         canEdit={!!data.settings.id}
         onSave={saveBidding}
-      />
-
-      {/* Season 1 franchises → RTM eligibility */}
-      <Season1Panel
-        franchises={data.franchises}
-        rtmPerFranchise={data.settings.rtmPerFranchise}
-        rtmMaxAgainst={data.settings.rtmMaxAgainst}
-        busyId={busyId}
-        onToggle={setSeason1}
       />
 
       {error && (
@@ -204,7 +190,8 @@ export function AuctionSetup({ initial }: { initial: AuctionSnapshot }) {
             squadMin={data.settings.squadMin}
             onLock={lock}
             onUnlock={unlock}
-            onSetOwnerFlag={setOwnerFlag}
+            onAddNonPlayingOwner={addNonPlayingOwner}
+            onRemoveNonPlayingOwner={removeNonPlayingOwner}
           />
         ))}
       </div>
@@ -217,7 +204,6 @@ function BasePricePanel({
   categories,
   ownerPrices,
   retentionPrices,
-  legendPrices,
   busy,
   canEdit,
   onSave,
@@ -225,29 +211,23 @@ function BasePricePanel({
   categories: string[];
   ownerPrices: Record<string, number>;
   retentionPrices: Record<string, number>;
-  legendPrices: Record<string, number>;
   busy: boolean;
   canEdit: boolean;
   onSave: (
     owner: Record<string, number>,
     retention: Record<string, number>,
-    legend: Record<string, number>,
   ) => void;
 }) {
   const initOwner = () =>
     Object.fromEntries(categories.map((c) => [c, String(ownerPrices[c] ?? 0)]));
   const initRet = () =>
     Object.fromEntries(categories.map((c) => [c, String(retentionPrices[c] ?? 0)]));
-  const initLegend = () =>
-    Object.fromEntries(categories.map((c) => [c, String(legendPrices[c] ?? 0)]));
   const [owner, setOwner] = useState<Record<string, string>>(initOwner);
   const [retention, setRetention] = useState<Record<string, string>>(initRet);
-  const [legend, setLegend] = useState<Record<string, string>>(initLegend);
 
   const dirty =
     categories.some((c) => Number(owner[c] || 0) !== (ownerPrices[c] ?? 0)) ||
-    categories.some((c) => Number(retention[c] || 0) !== (retentionPrices[c] ?? 0)) ||
-    categories.some((c) => Number(legend[c] || 0) !== (legendPrices[c] ?? 0));
+    categories.some((c) => Number(retention[c] || 0) !== (retentionPrices[c] ?? 0));
 
   const clean = (draft: Record<string, string>) => {
     const out: Record<string, number> = {};
@@ -283,18 +263,10 @@ function BasePricePanel({
         setDraft={setRetention}
         disabled={!canEdit || busy}
       />
-      <PriceRow
-        label="Legend"
-        categories={categories}
-        draft={legend}
-        setDraft={setLegend}
-        disabled={!canEdit || busy}
-      />
-
       <div className="flex items-center gap-3">
         <button
           type="button"
-          onClick={() => onSave(clean(owner), clean(retention), clean(legend))}
+          onClick={() => onSave(clean(owner), clean(retention))}
           disabled={!canEdit || busy || !dirty}
           className="inline-flex items-center gap-1.5 rounded-sm bg-primary px-4 py-2 font-heading text-xs font-bold tracking-wide text-primary-foreground uppercase transition-opacity hover:opacity-90 disabled:opacity-50"
         >
@@ -323,6 +295,8 @@ function BiddingPricePanel({
   categories,
   basePrices,
   stepPrices,
+  bidCaps,
+  closedMaxes,
   busy,
   canEdit,
   onSave,
@@ -330,11 +304,15 @@ function BiddingPricePanel({
   categories: string[];
   basePrices: Record<string, number>;
   stepPrices: Record<string, number>;
+  bidCaps: Record<string, number>;
+  closedMaxes: Record<string, number>;
   busy: boolean;
   canEdit: boolean;
   onSave: (
     base: Record<string, number>,
     step: Record<string, number>,
+    cap: Record<string, number>,
+    closedMax: Record<string, number>,
   ) => void;
 }) {
   const initBase = () =>
@@ -343,10 +321,28 @@ function BiddingPricePanel({
     Object.fromEntries(categories.map((c) => [c, String(stepPrices[c] ?? 0)]));
   const [base, setBase] = useState<Record<string, string>>(initBase);
   const [step, setStep] = useState<Record<string, string>>(initStep);
+  // Blank = no cap, so an unset cap never reads as "₹0".
+  const [cap, setCap] = useState<Record<string, string>>(() =>
+    Object.fromEntries(categories.map((c) => [c, bidCaps[c] ? String(bidCaps[c]) : ""])),
+  );
+  // Blank = no maximum beyond the franchise's purse.
+  const [closedMax, setClosedMax] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      categories.map((c) => [c, closedMaxes[c] ? String(closedMaxes[c]) : ""]),
+    ),
+  );
+  const badMax = categories.find(
+    (c) => Number(closedMax[c] || 0) > 0 && Number(closedMax[c]) < Number(cap[c] || 0),
+  );
+  const badCap = categories.find(
+    (c) => Number(cap[c] || 0) > 0 && Number(cap[c]) < Number(base[c] || 0),
+  );
 
   const dirty =
     categories.some((c) => Number(base[c] || 0) !== (basePrices[c] ?? 0)) ||
-    categories.some((c) => Number(step[c] || 0) !== (stepPrices[c] ?? 0));
+    categories.some((c) => Number(step[c] || 0) !== (stepPrices[c] ?? 0)) ||
+    categories.some((c) => Number(cap[c] || 0) !== (bidCaps[c] ?? 0)) ||
+    categories.some((c) => Number(closedMax[c] || 0) !== (closedMaxes[c] ?? 0));
 
   const clean = (draft: Record<string, string>) => {
     const out: Record<string, number> = {};
@@ -364,7 +360,7 @@ function BiddingPricePanel({
           Auction bidding per category
         </span>
         <span className="font-mono text-[10px] text-muted-foreground">
-          Opening bid + how much each tap raises it on the live console.
+          Opening bid, raise per tap, the cap where closed bids start, and the most a closed bid can be.
         </span>
       </div>
 
@@ -382,12 +378,38 @@ function BiddingPricePanel({
         setDraft={setStep}
         disabled={!canEdit || busy}
       />
+      <PriceRow
+        label="Bid cap"
+        categories={categories}
+        draft={cap}
+        setDraft={setCap}
+        placeholder="No cap"
+        disabled={!canEdit || busy}
+      />
+      <PriceRow
+        label="Closed bid max"
+        categories={categories}
+        draft={closedMax}
+        setDraft={setClosedMax}
+        placeholder="No limit"
+        disabled={!canEdit || busy}
+      />
+      {badMax && (
+        <p className="text-xs text-[var(--closed)]">
+          The {badMax} closed bid max is below its cap.
+        </p>
+      )}
+      {badCap && (
+        <p className="text-xs text-[var(--closed)]">
+          The {badCap} cap is below its base price.
+        </p>
+      )}
 
       <div className="flex items-center gap-3">
         <button
           type="button"
-          onClick={() => onSave(clean(base), clean(step))}
-          disabled={!canEdit || busy || !dirty}
+          onClick={() => onSave(clean(base), clean(step), clean(cap), clean(closedMax))}
+          disabled={!canEdit || busy || !dirty || !!badCap || !!badMax}
           className="inline-flex items-center gap-1.5 rounded-sm bg-primary px-4 py-2 font-heading text-xs font-bold tracking-wide text-primary-foreground uppercase transition-opacity hover:opacity-90 disabled:opacity-50"
         >
           {busy ? (
@@ -407,95 +429,20 @@ function BiddingPricePanel({
   );
 }
 
-/**
- * Mark which franchises played Season 1. Only these existing teams get an RTM
- * (Right To Match). Shows each team's RTM state live: available / used, and how
- * many RTMs have been used against them (capped at rtmMaxAgainst).
- */
-function Season1Panel({
-  franchises,
-  rtmPerFranchise,
-  rtmMaxAgainst,
-  busyId,
-  onToggle,
-}: {
-  franchises: FranchiseView[];
-  rtmPerFranchise: number;
-  rtmMaxAgainst: number;
-  busyId: string | null;
-  onToggle: (franchiseId: string, value: boolean) => void;
-}) {
-  const existingCount = franchises.filter((f) => f.played_season_1).length;
-  return (
-    <div className="flex flex-col gap-3 rounded-lg border border-border bg-card px-4 py-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 font-mono text-[10px] tracking-[0.2em] text-muted-foreground uppercase">
-          <Repeat className="size-3.5 text-primary" /> Season 1 franchises · RTM
-        </span>
-        <span className="font-mono text-[10px] text-muted-foreground">
-          {existingCount} marked existing · {rtmPerFranchise} RTM each · max{" "}
-          {rtmMaxAgainst} against a team
-        </span>
-      </div>
-      <p className="font-mono text-[10px] tracking-wider text-muted-foreground">
-        Tick the teams that played Season 1 — only they can exercise an RTM for
-        their old players during the auction.
-      </p>
-      <div className="grid gap-2 sm:grid-cols-2">
-        {franchises.map((f) => {
-          const busy = busyId === `s1:${f.id}`;
-          const rtmSpare = f.played_season_1 && f.rtm_used < rtmPerFranchise;
-          return (
-            <label
-              key={f.id}
-              className="flex cursor-pointer items-center justify-between gap-2 rounded-sm border border-border bg-background px-3 py-2"
-            >
-              <span className="flex items-center gap-2.5 min-w-0">
-                <input
-                  type="checkbox"
-                  checked={f.played_season_1}
-                  disabled={busy}
-                  onChange={(e) => onToggle(f.id, e.target.checked)}
-                  className="size-4 shrink-0 accent-[var(--primary)]"
-                />
-                <span className="truncate font-heading text-sm font-bold tracking-wide text-foreground uppercase">
-                  {f.short_code ? `${f.short_code} · ` : ""}
-                  {f.name}
-                </span>
-              </span>
-              <span className="shrink-0 font-mono text-[10px] tracking-wider uppercase">
-                {busy ? (
-                  <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
-                ) : f.played_season_1 ? (
-                  <span className={rtmSpare ? "text-primary" : "text-muted-foreground"}>
-                    {rtmSpare ? "RTM available" : "RTM used"}
-                    {f.rtm_against_count > 0 &&
-                      ` · ${f.rtm_against_count}/${rtmMaxAgainst} vs`}
-                  </span>
-                ) : (
-                  <span className="text-muted-foreground/60">no RTM</span>
-                )}
-              </span>
-            </label>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 function PriceRow({
   label,
   categories,
   draft,
   setDraft,
   disabled,
+  placeholder,
 }: {
   label: string;
   categories: string[];
   draft: Record<string, string>;
   setDraft: React.Dispatch<React.SetStateAction<Record<string, string>>>;
   disabled: boolean;
+  placeholder?: string;
 }) {
   return (
     <div className="flex flex-wrap items-end gap-3">
@@ -514,6 +461,7 @@ function PriceRow({
               min={0}
               inputMode="numeric"
               value={draft[c] ?? ""}
+              placeholder={placeholder}
               disabled={disabled}
               onChange={(e) =>
                 setDraft((d) => ({ ...d, [c]: e.target.value }))
@@ -534,7 +482,8 @@ function SetupCard({
   squadMin,
   onLock,
   onUnlock,
-  onSetOwnerFlag,
+  onAddNonPlayingOwner,
+  onRemoveNonPlayingOwner,
 }: {
   f: FranchiseView;
   available: PoolOption[];
@@ -543,14 +492,14 @@ function SetupCard({
   onLock: (
     franchiseId: string,
     playerId: string,
-    type: "owner" | "retention" | "legend",
+    type: "owner" | "retention",
   ) => void;
   onUnlock: (playerId: string) => void;
-  onSetOwnerFlag: (playerId: string, value: boolean) => void;
+  onAddNonPlayingOwner: (franchiseId: string, name: string) => void;
+  onRemoveNonPlayingOwner: (id: string) => void;
 }) {
   const owners = f.squad.filter((s) => s.acquisition_type === "owner");
   const retentions = f.squad.filter((s) => s.acquisition_type === "retention");
-  const legends = f.squad.filter((s) => s.acquisition_type === "legend");
 
   return (
     <div className="flex flex-col gap-4 rounded-lg border border-border bg-card p-5">
@@ -574,7 +523,7 @@ function SetupCard({
       </div>
 
       <LockSection
-        label="Owners"
+        label="Playing owners"
         icon={<Crown className="size-3.5" />}
         cap={3}
         entries={owners}
@@ -593,18 +542,83 @@ function SetupCard({
         onAdd={(pid) => onLock(f.id, pid, "retention")}
         onRemove={onUnlock}
       />
-      <LockSection
-        label="Legend"
-        icon={<Star className="size-3.5" />}
-        cap={1}
-        entries={legends}
-        available={available}
-        busy={busyId === `${f.id}:legend`}
-        onAdd={(pid) => onLock(f.id, pid, "legend")}
-        onRemove={onUnlock}
-        onSetOwnerFlag={onSetOwnerFlag}
-        ownerToggleHint="Owner who plays as a legend — show as Owner on the portal"
+      <NonPlayingOwners
+        key={f.nonPlayingOwners.length}
+        entries={f.nonPlayingOwners}
+        busy={busyId === `${f.id}:npo`}
+        onAdd={(name) => onAddNonPlayingOwner(f.id, name)}
+        onRemove={onRemoveNonPlayingOwner}
       />
+    </div>
+  );
+}
+
+/** Owners who won't play: a typed name, no purse deduction, no squad slot. */
+function NonPlayingOwners({
+  entries,
+  busy,
+  onAdd,
+  onRemove,
+}: {
+  entries: { id: string; name: string }[];
+  busy: boolean;
+  onAdd: (name: string) => void;
+  onRemove: (id: string) => void;
+}) {
+  const [name, setName] = useState("");
+  const clean = name.trim().replace(/\s+/g, " ");
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center gap-1.5 text-primary">
+        <UserRound className="size-3.5" />
+        <span className="font-mono text-[10px] tracking-[0.18em] uppercase">
+          Non-playing owners · {entries.length} · no purse deduction
+        </span>
+      </div>
+      {entries.length > 0 && (
+        <ul className="flex flex-col gap-1.5">
+          {entries.map((o) => (
+            <li
+              key={o.id}
+              className="flex items-center justify-between gap-2 rounded-sm border border-border bg-background px-3 py-1.5"
+            >
+              <span className="min-w-0 truncate text-sm text-foreground">{o.name}</span>
+              <button
+                type="button"
+                onClick={() => onRemove(o.id)}
+                aria-label={`Remove ${o.name}`}
+                className="shrink-0 text-muted-foreground transition-colors hover:text-[var(--closed)]"
+              >
+                <X className="size-3.5" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (clean.length >= 2 && !busy) onAdd(clean);
+        }}
+      >
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          maxLength={80}
+          placeholder="Type owner's name…"
+          aria-label="Non-playing owner name"
+          className="w-full min-w-0 rounded-sm border border-input bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+        />
+        <button
+          type="submit"
+          disabled={busy || clean.length < 2}
+          className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-primary px-3 text-xs font-bold text-primary uppercase transition-colors hover:bg-primary hover:text-primary-foreground disabled:opacity-40"
+        >
+          {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
+          Add
+        </button>
+      </form>
     </div>
   );
 }
@@ -618,8 +632,6 @@ function LockSection({
   busy,
   onAdd,
   onRemove,
-  onSetOwnerFlag,
-  ownerToggleHint,
 }: {
   label: string;
   icon: React.ReactNode;
@@ -629,9 +641,6 @@ function LockSection({
   busy: boolean;
   onAdd: (playerId: string) => void;
   onRemove: (playerId: string) => void;
-  /** When provided, each entry gets an "also an owner" display toggle. */
-  onSetOwnerFlag?: (playerId: string, value: boolean) => void;
-  ownerToggleHint?: string;
 }) {
   const full = entries.length >= cap;
   return (
@@ -666,20 +675,6 @@ function LockSection({
                   <X className="size-3.5" />
                 </button>
               </div>
-              {onSetOwnerFlag && (
-                <label
-                  className="flex cursor-pointer items-center gap-1.5 font-mono text-[10px] tracking-wider text-muted-foreground uppercase"
-                  title={ownerToggleHint}
-                >
-                  <input
-                    type="checkbox"
-                    checked={e.display_as_owner}
-                    onChange={(ev) => onSetOwnerFlag(e.player_id, ev.target.checked)}
-                    className="size-3 accent-[var(--primary)]"
-                  />
-                  Also an owner — show as Owner
-                </label>
-              )}
             </li>
           ))}
         </ul>

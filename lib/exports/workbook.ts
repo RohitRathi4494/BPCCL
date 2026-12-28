@@ -355,7 +355,7 @@ function squadRows(members: SquadMemberRow[]) {
     player: asText(m.players?.full_name),
     reg_id: asText(m.players?.registration_code),
     category: asText(m.players?.assigned_category ?? m.category_at_acquisition),
-    // A member flagged "display as owner" (e.g. an owner locked in the Legend
+    // A member flagged "display as owner" (e.g. an owner locked in another
     // slot) is reported as an owner here too.
     acquisition_type: asText(m.display_as_owner ? "owner" : m.acquisition_type),
     price: m.price,
@@ -394,9 +394,7 @@ const SQUAD_COLUMNS: ColumnDef[] = [
 function addAuctionSetupSheet(wb: ExcelJS.Workbook, members: SquadMemberRow[]) {
   const setup = members.filter(
     (m) =>
-      m.acquisition_type === "owner" ||
-      m.acquisition_type === "retention" ||
-      m.acquisition_type === "legend",
+      m.acquisition_type === "owner" || m.acquisition_type === "retention",
   );
   addSheet(wb, "Auction Setup", SQUAD_COLUMNS, squadRows(setup));
 }
@@ -413,7 +411,7 @@ function addAuctionResultsSheet(
 
 /**
  * A lean "squad list" sheet: S.No · Team · Player · Age Category · Type.
- * "Type" here is the player's live category (Category A+/A/B/Legend), not the
+ * "Type" here is the player's live category (Marquee / Category A / B), not the
  * acquisition type. Ordered by team (franchise order) then player name, and
  * numbered 1..N across the whole sheet.
  */

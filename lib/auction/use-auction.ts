@@ -6,8 +6,8 @@ import { fetchAuctionSnapshot, type AuctionSnapshot } from "@/lib/auction/snapsh
 
 /**
  * Subscribes to the auction tables and keeps a fresh snapshot in state. Any
- * change to auction_state / franchises / squad_members triggers a debounced
- * refetch, so every console updates within ~1s (the realtime requirement).
+ * change to auction_state / franchises / squad_members / closed-bid rounds /
+ * non-playing owners triggers a debounced refetch, so every console updates within ~1s (the realtime requirement).
  */
 export function useAuction(initial: AuctionSnapshot) {
   const [data, setData] = useState<AuctionSnapshot>(initial);
@@ -44,7 +44,13 @@ export function useAuction(initial: AuctionSnapshot) {
       .on("postgres_changes", { event: "*", schema: "public", table: "auction_state" }, schedule)
       .on("postgres_changes", { event: "*", schema: "public", table: "franchises" }, schedule)
       .on("postgres_changes", { event: "*", schema: "public", table: "squad_members" }, schedule)
-      .subscribe((status) => setLive(status === "SUBSCRIBED"));
+      .on("postgres_changes", { event: "*", schema: "public", table: "sealed_bid_rounds" }, schedule)
+      .on("postgres_changes", { event: "*", schema: "public", table: "non_playing_owners" }, schedule)
+      .subscribe((status) => {
+        setLive(status === "SUBSCRIBED");
+        // Catch up on anything missed before joining or during a dropout.
+        if (status === "SUBSCRIBED") schedule();
+      });
 
     return () => {
       if (timer) clearTimeout(timer);

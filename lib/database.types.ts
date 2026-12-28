@@ -51,6 +51,7 @@ export type Database = {
           current_result_via_rtm: boolean
           id: string
           round: number
+          sealed_round_id: string | null
           status: string
           updated_at: string
         }
@@ -65,6 +66,7 @@ export type Database = {
           current_result_via_rtm?: boolean
           id?: string
           round?: number
+          sealed_round_id?: string | null
           status?: string
           updated_at?: string
         }
@@ -79,6 +81,7 @@ export type Database = {
           current_result_via_rtm?: boolean
           id?: string
           round?: number
+          sealed_round_id?: string | null
           status?: string
           updated_at?: string
         }
@@ -342,6 +345,8 @@ export type Database = {
         Row: {
           auction_day_at: string | null
           base_price: Json
+          bid_cap: Json
+          closed_bid_max: Json
           bid_increment: number
           categories: Json
           created_at: string
@@ -396,6 +401,8 @@ export type Database = {
         Insert: {
           auction_day_at?: string | null
           base_price?: Json
+          bid_cap?: Json
+          closed_bid_max?: Json
           bid_increment?: number
           categories?: Json
           created_at?: string
@@ -450,6 +457,8 @@ export type Database = {
         Update: {
           auction_day_at?: string | null
           base_price?: Json
+          bid_cap?: Json
+          closed_bid_max?: Json
           bid_increment?: number
           categories?: Json
           created_at?: string
@@ -1244,6 +1253,115 @@ export type Database = {
           },
         ]
       }
+      non_playing_owners: {
+        Row: {
+          created_at: string
+          franchise_id: string
+          id: string
+          name: string
+        }
+        Insert: {
+          created_at?: string
+          franchise_id: string
+          id?: string
+          name: string
+        }
+        Update: {
+          created_at?: string
+          franchise_id?: string
+          id?: string
+          name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "non_playing_owners_franchise_id_fkey"
+            columns: ["franchise_id"]
+            isOneToOne: false
+            referencedRelation: "franchises"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sealed_bid_rounds: {
+        Row: {
+          bid_count: number
+          cap_amount: number
+          max_amount: number | null
+          id: string
+          opened_at: string
+          player_id: string
+          revealed_at: string | null
+          status: string
+        }
+        Insert: {
+          bid_count?: number
+          cap_amount: number
+          max_amount?: number | null
+          id?: string
+          opened_at?: string
+          player_id: string
+          revealed_at?: string | null
+          status?: string
+        }
+        Update: {
+          bid_count?: number
+          cap_amount?: number
+          max_amount?: number | null
+          id?: string
+          opened_at?: string
+          player_id?: string
+          revealed_at?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sealed_bid_rounds_player_id_fkey"
+            columns: ["player_id"]
+            isOneToOne: false
+            referencedRelation: "players"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sealed_bids: {
+        Row: {
+          amount: number
+          franchise_id: string
+          id: string
+          round_id: string
+          submitted_at: string
+        }
+        Insert: {
+          amount: number
+          franchise_id: string
+          id?: string
+          round_id: string
+          submitted_at?: string
+        }
+        Update: {
+          amount?: number
+          franchise_id?: string
+          id?: string
+          round_id?: string
+          submitted_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sealed_bids_round_id_fkey"
+            columns: ["round_id"]
+            isOneToOne: false
+            referencedRelation: "sealed_bid_rounds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sealed_bids_franchise_id_fkey"
+            columns: ["franchise_id"]
+            isOneToOne: false
+            referencedRelation: "franchises"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       squad_members: {
         Row: {
           acquisition_type: string
@@ -1512,15 +1630,17 @@ export type Database = {
         Args: { p_player: string; p_franchise: string; p_amount: number }
         Returns: Json
       }
-      sell_player_rtm: {
-        Args: {
-          p_player: string
-          p_rtm_franchise: string
-          p_primary_franchise: string
-          p_amount: number
-        }
+      open_sealed_bids: { Args: { p_player: string }; Returns: Json }
+      submit_sealed_bid: {
+        Args: { p_round: string; p_amount: number }
         Returns: Json
       }
+      sealed_bid_submitters: {
+        Args: { p_round: string }
+        Returns: { franchise_id: string }[]
+      }
+      reveal_sealed_bids: { Args: { p_round: string }; Returns: Json }
+      cancel_sealed_bids: { Args: { p_round: string }; Returns: Json }
       undo_last_action: { Args: never; Returns: Json }
     }
     Enums: {
