@@ -115,14 +115,12 @@ export function SiteHeader({
         </nav>
 
         <div className="hidden items-center gap-4 lg:flex">
-          {/* "Franchise Login" is hidden until franchises are provisioned in the
-              portal — restore once franchise accounts exist. */}
-          {/* <Link
+          <Link
             href="/franchise/login"
-            className="text-sm font-medium text-white/80 underline-offset-4 transition-colors hover:text-white hover:underline"
+            className="inline-flex items-center rounded-full border border-white/25 px-5 py-2 text-sm font-semibold uppercase tracking-wide text-white transition-colors hover:border-gold-400 hover:text-gold-400"
           >
             Franchise Login
-          </Link> */}
+          </Link>
           {cta && <Link
             href={cta.href}
             className="roll-btn group inline-flex items-center rounded-full bg-gold-400 px-5 py-2 text-sm font-semibold uppercase tracking-wide text-navy-950"
@@ -186,15 +184,13 @@ export function SiteHeader({
           >
             {cta.mobileLabel}
           </Link>}
-          {/* "Franchise Login" is hidden until franchises are provisioned in the
-              portal — restore once franchise accounts exist. */}
-          {/* <Link
+          <Link
             href="/franchise/login"
             onClick={() => setOpen(false)}
             className="inline-flex items-center justify-center rounded-full border border-white/20 px-6 py-3.5 text-sm font-semibold uppercase tracking-wide text-white"
           >
             Franchise Login
-          </Link> */}
+          </Link>
         </div>
       </div>
     </header>
