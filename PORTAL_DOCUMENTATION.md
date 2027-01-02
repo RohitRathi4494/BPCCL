@@ -1893,10 +1893,11 @@ slot, RTM, 175,000 purse, two top-ups), this section wins.**
 
 ## Public franchise pages (29 Dec 2026)
 
-Migration `20261229020000_franchise_pages` (`franchises.description`, table `owner_profiles`).
+Migration `20261229020000_franchise_pages` (`franchises.description`; its table `owner_profiles`
+is no longer used) and `20270101100000_franchise_owners` (table `franchise_owners`).
 
 - Each team has a public page at `/franchises/<name-as-slug>`, opened from its card or *View More*. Renaming a
   franchise changes its link.
-- **Admin → Franchises → Public page:** team description, plus a photo and short text per owner. Owner names come
-  from Auction Setup. A playing owner's registration photo is used until a page photo is uploaded.
-- Retained and bought players (photo, name, category, no price) appear automatically, within about a minute.
+- **Admin → Franchises → Public page:** team description, plus the owners shown on the website. Each owner has a
+  photo, name, designation (optional) and description, and can be re-ordered or deleted. This does not touch the
+  auction setup. Until a team has at least one owner here, its page shows the owners from Auction Setup.

@@ -2,12 +2,20 @@ import type { Metadata } from "next";
 import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getPublicFranchises, type PublicOwner } from "@/lib/queries/franchises";
+import { getPublicFranchises } from "@/lib/queries/franchises";
 import { FranchiseManager } from "@/components/admin/franchise-manager";
 
 export const metadata: Metadata = {
   title: "Franchises",
   robots: { index: false, follow: false },
+};
+
+export type OwnerRow = {
+  id: string;
+  name: string;
+  designation: string | null;
+  description: string | null;
+  photo_url: string | null;
 };
 
 export type FranchiseRow = {
@@ -19,8 +27,10 @@ export type FranchiseRow = {
   ownerEmail: string | null;
   hasOwner: boolean;
   description: string | null;
-  /** Exactly what the public page shows. */
-  owners: PublicOwner[];
+  /** Owners written here for the public page. */
+  owners: OwnerRow[];
+  /** Names from Auction Setup, which the page shows while `owners` is empty. */
+  setupOwners: string[];
 };
 
 export default async function AdminFranchisesPage() {
@@ -31,6 +41,14 @@ export default async function AdminFranchisesPage() {
     .from("franchises")
     .select("id, name, short_code, purse_total, purse_remaining")
     .order("created_at", { ascending: true });
+
+  const { data: pageOwners, error: pageOwnersErr } = await supabase
+    .from("franchise_owners")
+    .select("id, franchise_id, name, designation, description, photo_url")
+    .order("sort_order")
+    .order("created_at");
+  // Don't show an empty list as if no owners had been added.
+  if (pageOwnersErr) throw new Error(`Owners could not be loaded: ${pageOwnersErr.message}`);
 
   const publicById = new Map((await getPublicFranchises()).map((f) => [f.id, f]));
 
@@ -67,7 +85,8 @@ export default async function AdminFranchisesPage() {
       ...f,
       hasOwner: !!ownerUserId,
       description: publicById.get(f.id)?.description ?? null,
-      owners: publicById.get(f.id)?.owners ?? [],
+      owners: (pageOwners ?? []).filter((o) => o.franchise_id === f.id),
+      setupOwners: (publicById.get(f.id)?.owners ?? []).map((o) => o.name),
       ownerEmail: ownerUserId ? emailByUser.get(ownerUserId) ?? null : null,
     };
   });
@@ -81,9 +100,8 @@ export default async function AdminFranchisesPage() {
         <p className="text-sm text-muted-foreground">
           Name each franchise, set its short code, and create the login
           they&apos;ll use for the franchise dashboard. Under Public Page, add the
-          description and owner photos visitors see. Owners and retentions are
-          assigned in Auction Setup; players bought appear on the page
-          automatically.
+          description and owners visitors see. Players appear on the page
+          automatically from Auction Setup and the auction.
         </p>
       </div>
 

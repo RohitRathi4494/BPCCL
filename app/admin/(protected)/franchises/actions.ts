@@ -130,25 +130,15 @@ export async function setFranchiseOwnerLogin(
   return { ok: true };
 }
 
-/** Limits match the CHECK constraints in 20261229020000_franchise_pages.sql. */
+/** Limits match the CHECK constraints in the franchise_pages / franchise_owners migrations. */
 const DESCRIPTION_MAX = 1000;
-const BIO_MAX = 300;
-/** The browser compresses to ~200 KB; Server Actions reject bodies over 1 MB. */
+const OWNER_SHORT_TEXT_MAX = 100;
+/** The browser compresses to ~250 KB; Server Actions reject bodies over 1 MB. */
 const OWNER_PHOTO_MAX_BYTES = 900_000;
 
-type OwnerRef =
-  | { conflict: "player_id"; row: { player_id: string } }
-  | { conflict: "non_playing_owner_id"; row: { non_playing_owner_id: string } };
-
-/** Parse a `PublicOwner.key` ("player:<id>" | "npo:<id>"). */
-function parseOwnerKey(key: string): OwnerRef | null {
-  const [kind, id] = key.split(":");
-  if (!UUID_RE.test(id ?? "")) return null;
-  if (kind === "player") return { conflict: "player_id", row: { player_id: id } };
-  if (kind === "npo")
-    return { conflict: "non_playing_owner_id", row: { non_playing_owner_id: id } };
-  return null;
-}
+/** Trimmed text. Browsers submit line breaks as CRLF, which would count double. */
+const text = (v: FormDataEntryValue | null) =>
+  String(v ?? "").replace(/\r\n/g, "\n").trim();
 
 async function refreshFranchisePage(franchiseId: string) {
   const supabase = await createClient();
@@ -162,7 +152,7 @@ async function refreshFranchisePage(franchiseId: string) {
   if (data) revalidatePath(`/franchises/${franchiseSlug(data.name)}`);
 }
 
-/** Save the public page's text: team description + one bio per owner. */
+/** Save the team description shown on the public page. */
 export async function saveFranchisePage(
   _prev: FranchiseState,
   formData: FormData,
@@ -172,56 +162,45 @@ export async function saveFranchisePage(
 
   const id = String(formData.get("franchise_id") ?? "");
   if (!UUID_RE.test(id)) return { error: "Invalid franchise." };
-  // Browsers submit line breaks as CRLF, which would count double.
-  const text = (v: FormDataEntryValue | null) =>
-    String(v ?? "").replace(/\r\n/g, "\n").trim();
   const description = text(formData.get("description"));
   if (description.length > DESCRIPTION_MAX)
     return { error: `Keep the description under ${DESCRIPTION_MAX} characters.` };
 
-  const bios: { ref: OwnerRef; bio: string | null }[] = [];
-  for (const [field, value] of formData.entries()) {
-    if (!field.startsWith("bio:")) continue;
-    const ref = parseOwnerKey(field.slice(4));
-    if (!ref) return { error: "Invalid owner." };
-    const bio = text(value);
-    if (bio.length > BIO_MAX)
-      return { error: `Keep each owner's text under ${BIO_MAX} characters.` };
-    bios.push({ ref, bio: bio || null });
-  }
-
   const supabase = await createClient();
-  const results = await Promise.all([
-    supabase
-      .from("franchises")
-      .update({ description: description || null })
-      .eq("id", id),
-    ...bios.map(({ ref, bio }) =>
-      supabase
-        .from("owner_profiles")
-        .upsert({ ...ref.row, bio }, { onConflict: ref.conflict }),
-    ),
-  ]);
-  const failed = results.find((r) => r.error);
-  if (failed?.error) {
-    console.error("saveFranchisePage:", failed.error.message);
-    return { error: "Could not save everything. Please try again." };
+  const { error } = await supabase
+    .from("franchises")
+    .update({ description: description || null })
+    .eq("id", id);
+  if (error) {
+    console.error("saveFranchisePage:", error.message);
+    return { error: "Could not save the description. Please try again." };
   }
   await refreshFranchisePage(id);
   return { ok: true };
 }
 
-/** Set an owner's page photo, or clear it when no file is sent. */
-export async function setOwnerPhoto(formData: FormData): Promise<FranchiseState> {
+/** Add an owner to the public page (no `owner_id`) or update an existing one. */
+export async function saveOwner(formData: FormData): Promise<FranchiseState> {
   const authErr = await ensureAdmin();
   if (authErr) return { error: authErr };
 
   const franchiseId = String(formData.get("franchise_id") ?? "");
-  const ref = parseOwnerKey(String(formData.get("owner") ?? ""));
-  if (!UUID_RE.test(franchiseId) || !ref) return { error: "Invalid owner." };
+  const ownerId = String(formData.get("owner_id") ?? "");
+  if (!UUID_RE.test(franchiseId) || (ownerId && !UUID_RE.test(ownerId)))
+    return { error: "Invalid owner." };
 
+  const name = text(formData.get("name"));
+  const designation = text(formData.get("designation"));
+  const description = text(formData.get("description"));
+  if (!name) return { error: "Enter the owner's name." };
+  if (name.length > OWNER_SHORT_TEXT_MAX || designation.length > OWNER_SHORT_TEXT_MAX)
+    return { error: `Keep the name and designation under ${OWNER_SHORT_TEXT_MAX} characters.` };
+  if (description.length > DESCRIPTION_MAX)
+    return { error: `Keep the description under ${DESCRIPTION_MAX} characters.` };
+
+  // undefined = leave the stored photo alone; null = remove it.
+  let photo_url: string | null | undefined = formData.has("remove_photo") ? null : undefined;
   const file = formData.get("file");
-  let photo_url: string | null = null;
   if (file instanceof File) {
     if (file.size === 0 || !PHOTO_MIME_TYPES.includes(file.type))
       return { error: "Use a JPG, PNG or WebP image." };
@@ -234,18 +213,118 @@ export async function setOwnerPhoto(formData: FormData): Promise<FranchiseState>
         ext: file.type === "image/webp" ? "webp" : file.type === "image/png" ? "png" : "jpg",
       }));
     } catch (e) {
-      console.error("setOwnerPhoto upload:", e);
-      return { error: "Upload failed. Please try again." };
+      console.error("saveOwner upload:", e);
+      return { error: "Photo upload failed. Please try again." };
     }
   }
 
   const supabase = await createClient();
-  const { error } = await supabase
-    .from("owner_profiles")
-    .upsert({ ...ref.row, photo_url }, { onConflict: ref.conflict });
+  const row = {
+    name,
+    designation: designation || null,
+    description: description || null,
+    ...(photo_url === undefined ? {} : { photo_url }),
+  };
+  let error;
+  if (ownerId) {
+    const res = await supabase
+      .from("franchise_owners")
+      .update(row)
+      .eq("id", ownerId)
+      .eq("franchise_id", franchiseId)
+      .select("id");
+    error = res.error;
+    if (!error && res.data?.length === 0)
+      return { error: "That owner was already deleted. Refresh the page." };
+  } else {
+    // New owners go last.
+    const { data: last, error: lastErr } = await supabase
+      .from("franchise_owners")
+      .select("sort_order")
+      .eq("franchise_id", franchiseId)
+      .order("sort_order", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    error =
+      lastErr ??
+      (
+        await supabase.from("franchise_owners").insert({
+          ...row,
+          franchise_id: franchiseId,
+          sort_order: (last?.sort_order ?? -1) + 1,
+        })
+      ).error;
+  }
   if (error) {
-    console.error("setOwnerPhoto:", error.message);
-    return { error: "Could not save the photo. Please try again." };
+    console.error("saveOwner:", error.message);
+    return { error: "Could not save the owner. Please try again." };
+  }
+  await refreshFranchisePage(franchiseId);
+  return { ok: true };
+}
+
+/** Remove an owner from the public page. Auction data is not affected. */
+export async function deleteOwner(formData: FormData): Promise<FranchiseState> {
+  const authErr = await ensureAdmin();
+  if (authErr) return { error: authErr };
+
+  const franchiseId = String(formData.get("franchise_id") ?? "");
+  const ownerId = String(formData.get("owner_id") ?? "");
+  if (!UUID_RE.test(franchiseId) || !UUID_RE.test(ownerId))
+    return { error: "Invalid owner." };
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("franchise_owners")
+    .delete()
+    .eq("id", ownerId)
+    .eq("franchise_id", franchiseId);
+  if (error) {
+    console.error("deleteOwner:", error.message);
+    return { error: "Could not delete the owner. Please try again." };
+  }
+  await refreshFranchisePage(franchiseId);
+  return { ok: true };
+}
+
+/** Move an owner one place up or down on the public page. */
+export async function moveOwner(formData: FormData): Promise<FranchiseState> {
+  const authErr = await ensureAdmin();
+  if (authErr) return { error: authErr };
+
+  const franchiseId = String(formData.get("franchise_id") ?? "");
+  const ownerId = String(formData.get("owner_id") ?? "");
+  if (!UUID_RE.test(franchiseId) || !UUID_RE.test(ownerId))
+    return { error: "Invalid owner." };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("franchise_owners")
+    .select("id, sort_order")
+    .eq("franchise_id", franchiseId)
+    .order("sort_order")
+    .order("created_at");
+  if (error) {
+    console.error("moveOwner:", error.message);
+    return { error: "Could not change the order. Please try again." };
+  }
+  const from = data.findIndex((o) => o.id === ownerId);
+  const to = from + (formData.get("direction") === "up" ? -1 : 1);
+  if (from < 0 || to < 0 || to >= data.length) return { ok: true };
+  const order = [...data];
+  [order[from], order[to]] = [order[to], order[from]];
+
+  const results = await Promise.all(
+    order.flatMap((o, i) =>
+      o.sort_order === i
+        ? []
+        : [supabase.from("franchise_owners").update({ sort_order: i }).eq("id", o.id)],
+    ),
+  );
+  const failed = results.find((r) => r.error);
+  if (failed?.error) {
+    console.error("moveOwner:", failed.error.message);
+    return { error: "Could not change the order. Please try again." };
   }
   await refreshFranchisePage(franchiseId);
   return { ok: true };

@@ -13,14 +13,11 @@ export type PublicSquadPlayer = {
 };
 
 export type PublicOwner = {
-  /** "player:<id>" or "npo:<id>" — how the admin form addresses this owner. */
   key: string;
   name: string;
-  /** Page photo, else the player's registration photo. */
   photo: string | null;
-  /** True when `photo` was uploaded for the page (so it can be removed). */
-  customPhoto: boolean;
-  bio: string | null;
+  designation: string | null;
+  description: string | null;
 };
 
 export type PublicFranchise = {
@@ -29,7 +26,7 @@ export type PublicFranchise = {
   short_code: string | null;
   /** Short text for the franchise's own page. */
   description: string | null;
-  /** The franchise's owners (the setup "owner" locks), then non-playing owners. */
+  /** Owners written in Admin → Franchises, else the Auction Setup owners. */
   owners: PublicOwner[];
   /** The full published squad (no prices), owners/retentions first. */
   squad: PublicSquadPlayer[];
@@ -47,8 +44,9 @@ const TYPE_RANK: Record<string, number> = {
  * (RLS: "franchises public read"), so no auth is required. Ordered by name for a
  * stable, alphabetical grid.
  *
- * Owners are the `owner` squad locks set during auction setup (up to 3 per
- * franchise). `squad_members` is anon-readable, and owner player names come from
+ * Owners are the ones the admin wrote for the page (`franchise_owners`). A team
+ * with none falls back to the `owner` squad locks from auction setup (up to 3 per
+ * franchise) plus its non-playing owners. `squad_members` is anon-readable, and owner player names come from
  * the `players_public` view (both public) — we join the two in JS because the
  * underlying `players` table is not anon-readable, so PostgREST can't embed it.
  */
@@ -59,7 +57,7 @@ export async function getPublicFranchises(): Promise<PublicFranchise[]> {
     { data: franchises, error: fErr },
     { data: members, error: mErr },
     { data: nonPlaying },
-    { data: profiles, error: opErr },
+    { data: pageOwners, error: poErr },
   ] =
     await Promise.all([
       supabase
@@ -77,8 +75,10 @@ export async function getPublicFranchises(): Promise<PublicFranchise[]> {
         .select("id, franchise_id, name")
         .order("created_at", { ascending: true }),
       supabase
-        .from("owner_profiles")
-        .select("player_id, non_playing_owner_id, photo_url, bio"),
+        .from("franchise_owners")
+        .select("id, franchise_id, name, designation, description, photo_url")
+        .order("sort_order")
+        .order("created_at"),
     ]);
 
   if (fErr) {
@@ -90,26 +90,17 @@ export async function getPublicFranchises(): Promise<PublicFranchise[]> {
     console.error("getPublicFranchises (members):", mErr.message);
   }
 
-  if (opErr) console.error("getPublicFranchises (owner profiles):", opErr.message);
+  if (poErr) console.error("getPublicFranchises (page owners):", poErr.message);
 
   const memberRows = members ?? [];
 
-  const profileByKey = new Map(
-    (profiles ?? []).map((p) => [
-      p.player_id ? `player:${p.player_id}` : `npo:${p.non_playing_owner_id}`,
-      p,
-    ]),
-  );
-  const toOwner = (key: string, name: string, fallback: string | null): PublicOwner => {
-    const profile = profileByKey.get(key);
-    return {
-      key,
-      name,
-      photo: profile?.photo_url ?? fallback,
-      customPhoto: !!profile?.photo_url,
-      bio: profile?.bio ?? null,
-    };
-  };
+  const setupOwner = (key: string, name: string, photo: string | null): PublicOwner => ({
+    key,
+    name,
+    photo,
+    designation: null,
+    description: null,
+  });
 
   // Resolve player names + categories via the public view (no PII beyond name).
   const playerIds = [...new Set(memberRows.map((m) => m.player_id))];
@@ -161,7 +152,7 @@ export async function getPublicFranchises(): Promise<PublicFranchise[]> {
     if (type === "owner") {
       const list = ownersByFranchise.get(m.franchise_id) ?? [];
       list.push({
-        ...toOwner(`player:${m.player_id}`, name, photoById.get(m.player_id) ?? null),
+        ...setupOwner(m.player_id, name, photoById.get(m.player_id) ?? null),
         order,
       });
       ownersByFranchise.set(m.franchise_id, list);
@@ -186,18 +177,33 @@ export async function getPublicFranchises(): Promise<PublicFranchise[]> {
   }
 
   return (franchises ?? []).map((f) => {
-    const owners: PublicOwner[] = [
+    const written: PublicOwner[] = (pageOwners ?? [])
+      .filter((o) => o.franchise_id === f.id)
+      .map((o) => ({
+        key: o.id,
+        name: o.name,
+        photo: o.photo_url,
+        designation: o.designation,
+        description: o.description,
+      }));
+    const owners: PublicOwner[] = written.length > 0 ? written : [
       // Strip the internal `order` sort key before returning the public shape.
       ...(ownersByFranchise.get(f.id) ?? []).map(
-        ({ key, name, photo, customPhoto, bio }) => ({ key, name, photo, customPhoto, bio }),
+        ({ key, name, photo, designation, description }) => ({
+          key,
+          name,
+          photo,
+          designation,
+          description,
+        }),
       ),
       ...(nonPlaying ?? [])
         .filter((o) => o.franchise_id === f.id)
-        .map((o) => toOwner(`npo:${o.id}`, o.name, null)),
+        .map((o) => setupOwner(o.id, o.name, null)),
     ];
     // Fall back to the single owner_name text field if no owner locks exist.
     if (owners.length === 0 && f.owner_name) {
-      owners.push(toOwner("name", toTitleCase(f.owner_name), null));
+      owners.push(setupOwner("name", toTitleCase(f.owner_name), null));
     }
     // Infinity is only a sort key; expose "no manual sequence" as null.
     const squad: PublicSquadPlayer[] = (squadByFranchise.get(f.id) ?? []).map((p) => ({

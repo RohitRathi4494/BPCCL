@@ -1259,6 +1259,47 @@ export type Database = {
           },
         ]
       }
+      franchise_owners: {
+        Row: {
+          created_at: string
+          description: string | null
+          designation: string | null
+          franchise_id: string
+          id: string
+          name: string
+          photo_url: string | null
+          sort_order: number
+        }
+        Insert: {
+          created_at?: string
+          description?: string | null
+          designation?: string | null
+          franchise_id: string
+          id?: string
+          name: string
+          photo_url?: string | null
+          sort_order?: number
+        }
+        Update: {
+          created_at?: string
+          description?: string | null
+          designation?: string | null
+          franchise_id?: string
+          id?: string
+          name?: string
+          photo_url?: string | null
+          sort_order?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "franchise_owners_franchise_id_fkey"
+            columns: ["franchise_id"]
+            isOneToOne: false
+            referencedRelation: "franchises"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       owner_profiles: {
         Row: {
           bio: string | null

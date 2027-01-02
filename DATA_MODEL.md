@@ -221,3 +221,10 @@ create table sponsors (
 Enable Supabase Realtime on `auction_state`, `bids`, `innings`, and `balls` — these are the tables that
 need sub-second propagation to connected clients (auction consoles, spectator display, live scorecard
 viewers).
+
+## `franchise_owners`
+
+Owners shown on a team's public page, written in Admin → Franchises: `franchise_id`, `name`, `designation`,
+`description`, `photo_url`, `sort_order`. Display only; the auction uses `squad_members` owner locks and
+`non_playing_owners`, which are also what the page shows while a team has no rows here. RLS: public read,
+admin write.
