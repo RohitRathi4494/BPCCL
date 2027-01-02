@@ -44,7 +44,8 @@ live in the single-row **`league_settings`** table and are admin-editable. Curre
 
 - **Franchises:** `[N]` — placeholder **8** (`Team 1`…`Team N`, short codes `T1`…`TN`).
 - **Key dates:** registration closes 29 Dec 2026 3 PM IST (`registration_closes_at`, auto-enforced along
-  with `registration_open` by `lib/key-dates.ts`); auction 9 Jan 2027 (`auction_day_at`; midnight IST = date
+  with `registration_open` by `lib/key-dates.ts`); `registration_unlisted` = true keeps `/register` working
+  by direct link only, while the public site still shows registration as closed; auction 9 Jan 2027 (`auction_day_at`; midnight IST = date
   only, time not announced).
 - **Registration fee:** `[amount]` — placeholder **0** (set the real fee).
 - **Season label:** Season 1. **Season dates:** NULL until announced.

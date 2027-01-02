@@ -95,6 +95,9 @@ create index on players (phone);   -- for duplicate checks
 > mandatory fee-agreement disclaimer). Current public form collects: full name,
 > DOB, contact, email, CricHeroes link, LinkedIn link, T-shirt/lower size, jersey
 > number/name, fee agreement. Photo/role/medical/achievement no longer collected.
+>
+> `league_settings.registration_unlisted` (bool, default false): /register accepts entries by direct link
+> while the public site still shows registration as closed.
 
 ## auction_state
 Single current-state row the whole auction room subscribes to.

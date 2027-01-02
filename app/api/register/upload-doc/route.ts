@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { isRegistrationOpen } from "@/lib/key-dates";
+import { isRegistrationFormOpen } from "@/lib/key-dates";
 import { uploadPrivateDoc } from "@/lib/storage";
 import {
   isValidDocKind,
@@ -98,10 +98,10 @@ export async function POST(req: NextRequest) {
     const supabase = await createClient();
     const { data } = await supabase
       .from("league_settings")
-      .select("registration_open, registration_closes_at")
+      .select("registration_open, registration_closes_at, registration_unlisted")
       .limit(1)
       .maybeSingle();
-    if (!isRegistrationOpen(data)) {
+    if (!isRegistrationFormOpen(data)) {
       return fail(403, "closed", "Registrations are now closed.");
     }
   } catch {

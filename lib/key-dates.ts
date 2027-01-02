@@ -8,8 +8,8 @@ const TZ = "Asia/Kolkata";
 
 /**
  * Registration is open only while the manual `registration_open` switch is on
- * AND the closing time (if set) hasn't passed. Used by both the pages and the
- * server-side submit/upload gates so they can't disagree.
+ * AND the closing time (if set) hasn't passed. This is what the public site
+ * shows; whether the form itself works is `isRegistrationFormOpen`.
  */
 export function isRegistrationOpen(
   settings: {
@@ -22,6 +22,22 @@ export function isRegistrationOpen(
   if (!closesAt) return true;
   const t = new Date(closesAt).getTime();
   return Number.isNaN(t) || Date.now() < t;
+}
+
+/**
+ * True when the /register form accepts entries: registration is publicly open,
+ * or it is open by link only (`registration_unlisted`) for players the admins
+ * add after closing. Used by the form page and the server-side submit/upload
+ * gates so they can't disagree.
+ */
+export function isRegistrationFormOpen(
+  settings:
+    | (NonNullable<Parameters<typeof isRegistrationOpen>[0]> & {
+        registration_unlisted?: boolean | null;
+      })
+    | null,
+): boolean {
+  return settings?.registration_unlisted === true || isRegistrationOpen(settings);
 }
 
 /** True when the timestamp is midnight IST, i.e. only the date is known. */

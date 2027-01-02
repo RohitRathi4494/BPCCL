@@ -17,7 +17,7 @@ import {
   generateRegistrationCode,
   toTitleCase,
 } from "@/lib/registration";
-import { isRegistrationOpen } from "@/lib/key-dates";
+import { isRegistrationFormOpen } from "@/lib/key-dates";
 import type { TablesInsert } from "@/lib/types";
 import { sendEmail } from "@/lib/email/send";
 import { confirmationEmail } from "@/lib/email/templates";
@@ -81,10 +81,10 @@ export async function submitRegistration(
   // also hides the form, but this guards direct POSTs).
   const { data: regSettings } = await supabaseGuard
     .from("league_settings")
-    .select("registration_open, registration_closes_at, registration_fee, min_age, age_as_of")
+    .select("registration_open, registration_closes_at, registration_unlisted, registration_fee, min_age, age_as_of")
     .limit(1)
     .maybeSingle();
-  if (!isRegistrationOpen(regSettings)) {
+  if (!isRegistrationFormOpen(regSettings)) {
     await logRegistration({
       correlationId,
       step: "submit",

@@ -229,8 +229,11 @@ function DobInput({
 
 export function RegistrationForm({
   registrationFee, upiId, upiQrUrl,
+  shareable = true,
 }: {
   registrationFee: number; upiId: string | null; upiQrUrl: string | null;
+  /** False when the form is open by link only, so the link isn't spread. */
+  shareable?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(submitRegistration, initial);
   const aadhaarRef = useRef<PrivateDocHandle>(null);
@@ -503,14 +506,16 @@ export function RegistrationForm({
               ))}
             </ol>
           </div>
-          <a
-            href={shareHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 rounded-full bg-navy-700 px-6 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-90"
-          >
-            <WhatsAppIcon className="size-4" /> Share on WhatsApp
-          </a>
+          {shareable && (
+            <a
+              href={shareHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 rounded-full bg-navy-700 px-6 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+            >
+              <WhatsAppIcon className="size-4" /> Share on WhatsApp
+            </a>
+          )}
         </div>
       </div>
     );

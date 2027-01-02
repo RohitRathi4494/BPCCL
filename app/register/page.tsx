@@ -8,7 +8,7 @@ import { CountdownChip } from "@/components/site/countdown-chip";
 import { WhatsAppIcon } from "@/components/site/social-icons";
 import { getLeagueSettings } from "@/lib/queries/settings";
 import { MIN_AGE, DEFAULT_REGISTRATION_FEE, DEFAULT_UPI_ID, DEFAULT_UPI_QR_URL } from "@/lib/registration";
-import { isRegistrationOpen, upcomingAuction } from "@/lib/key-dates";
+import { isRegistrationFormOpen, isRegistrationOpen, upcomingAuction } from "@/lib/key-dates";
 import { site } from "@/lib/site";
 import { leagueConfig } from "@/lib/league.config";
 
@@ -19,10 +19,15 @@ import { leagueConfig } from "@/lib/league.config";
 // open/closed state fresh without per-request rendering.
 export const revalidate = 60;
 
-export const metadata: Metadata = {
-  title: "Player Registration",
-  description: `Register to play in ${site.name} ${site.season}. Open to players aged ${MIN_AGE}+.`,
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const listed = isRegistrationOpen(await getLeagueSettings());
+  return {
+    title: "Player Registration",
+    description: `Register to play in ${site.name} ${site.season}. Open to players aged ${MIN_AGE}+.`,
+    // Keep the form out of search results unless registration is publicly open.
+    ...(listed ? {} : { robots: { index: false, follow: false } }),
+  };
+}
 
 const checklist = [
   "A clear photo of yourself",
@@ -35,9 +40,10 @@ export default async function RegisterPage() {
   const settings = await getLeagueSettings();
   const fee = settings?.registration_fee ?? DEFAULT_REGISTRATION_FEE;
   const feeText = new Intl.NumberFormat("en-IN").format(fee);
-  const registrationOpen = isRegistrationOpen(settings);
+  const registrationOpen = isRegistrationFormOpen(settings);
   const auction = upcomingAuction(settings?.auction_day_at);
-  const closesAt = settings?.registration_closes_at ?? null;
+  // No countdown when the form is open by link only: the public date has passed.
+  const closesAt = isRegistrationOpen(settings) ? settings?.registration_closes_at ?? null : null;
 
   return (
     <div className="grid min-h-dvh lg:grid-cols-[23rem_1fr]">
@@ -108,7 +114,7 @@ export default async function RegisterPage() {
         <div className="mx-auto max-w-3xl">
           {registrationOpen ? (
             <RegistrationGate>
-              <RegistrationForm registrationFee={fee} upiId={settings?.upi_id ?? DEFAULT_UPI_ID} upiQrUrl={settings?.upi_qr_url ?? DEFAULT_UPI_QR_URL} />
+              <RegistrationForm registrationFee={fee} upiId={settings?.upi_id ?? DEFAULT_UPI_ID} upiQrUrl={settings?.upi_qr_url ?? DEFAULT_UPI_QR_URL} shareable={isRegistrationOpen(settings)} />
             </RegistrationGate>
           ) : (
             <div className="flex flex-col items-start gap-5 rounded-2xl border border-navy-900/10 bg-white p-8 sm:p-12">

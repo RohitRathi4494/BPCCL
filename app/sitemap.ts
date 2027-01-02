@@ -2,6 +2,8 @@ import type { MetadataRoute } from "next";
 import { getSiteUrl } from "@/lib/site";
 import { franchiseSlug } from "@/lib/franchises";
 import { getPublicFranchises } from "@/lib/queries/franchises";
+import { getLeagueSettings } from "@/lib/queries/settings";
+import { isRegistrationOpen } from "@/lib/key-dates";
 
 export const revalidate = 3600;
 
@@ -14,6 +16,7 @@ export const revalidate = 3600;
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = getSiteUrl();
   const now = new Date();
+  const registrationOpen = isRegistrationOpen(await getLeagueSettings());
 
   return [
     {
@@ -22,12 +25,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "weekly",
       priority: 1,
     },
-    {
-      url: `${base}/register`,
-      lastModified: now,
-      changeFrequency: "weekly",
-      priority: 0.9,
-    },
+    ...(registrationOpen
+      ? [
+          {
+            url: `${base}/register`,
+            lastModified: now,
+            changeFrequency: "weekly" as const,
+            priority: 0.9,
+          },
+        ]
+      : []),
     {
       url: `${base}/sponsors`,
       lastModified: now,

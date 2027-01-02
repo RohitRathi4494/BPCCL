@@ -362,6 +362,7 @@ export type Database = {
           registration_closes_at: string | null
           registration_fee: number
           registration_open: boolean
+          registration_unlisted: boolean
           retention_base_price: Json
           rtm_max_against: number
           rtm_per_franchise: number
@@ -418,6 +419,7 @@ export type Database = {
           registration_closes_at?: string | null
           registration_fee?: number
           registration_open?: boolean
+          registration_unlisted?: boolean
           retention_base_price?: Json
           rtm_max_against?: number
           rtm_per_franchise?: number
@@ -474,6 +476,7 @@ export type Database = {
           registration_closes_at?: string | null
           registration_fee?: number
           registration_open?: boolean
+          registration_unlisted?: boolean
           retention_base_price?: Json
           rtm_max_against?: number
           rtm_per_franchise?: number

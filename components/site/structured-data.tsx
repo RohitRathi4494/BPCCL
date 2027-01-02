@@ -1,6 +1,6 @@
 import { getSiteUrl, site } from "@/lib/site";
 import { leagueConfig } from "@/lib/league.config";
-import { isDateOnly, istDate } from "@/lib/key-dates";
+import { isDateOnly, isRegistrationOpen, istDate } from "@/lib/key-dates";
 import type { LeagueSettings } from "@/lib/types";
 
 /**
@@ -108,6 +108,8 @@ export function SeasonEventsJsonLd({
   const auctionId = `${base}/#auction`;
   const registrationId = `${base}/#registration`;
 
+  // Once public registration closes, the form is no longer advertised here.
+  const registrationOpen = isRegistrationOpen(settings);
   const regCloses = settings?.registration_closes_at ?? null;
   const auctionDay = settings?.auction_day_at ?? null;
   // Date-only in the markup until a start time is announced.
@@ -163,12 +165,19 @@ export function SeasonEventsJsonLd({
     eventAttendanceMode: OFFLINE,
     location: venuePlace(),
     organizer: { "@id": orgId(base) },
-    subEvent: [{ "@id": registrationId }, { "@id": auctionId }],
+    subEvent: [
+      ...(registrationOpen ? [{ "@id": registrationId }] : []),
+      { "@id": auctionId },
+    ],
   };
 
   const graph = {
     "@context": "https://schema.org",
-    "@graph": [seasonEvent, registrationEvent, auctionEvent],
+    "@graph": [
+      seasonEvent,
+      ...(registrationOpen ? [registrationEvent] : []),
+      auctionEvent,
+    ],
   };
 
   return <JsonLdScript data={graph} />;

@@ -1,13 +1,13 @@
 # BallPark Corporate Cricket League (BCCL)
 
 > The BallPark Corporate Cricket League (BCCL) is a franchise cricket league.
-> This site is the league's official home: sponsor showcase, public player
-> registration, franchise squads, fixtures, and live scorecards.
+> This site is the league's official home: sponsor showcase,
+> franchise squads, fixtures, and live scorecards.
 
 ## What BCCL is
 
 - A franchise cricket league where corporate teams compete.
-- Players register publicly, then are reviewed and assigned a category by
+- Registered players are reviewed and assigned a category by
   league admins ahead of a live player auction.
 - Franchises build squads through a live auction that uses mock/virtual purse
   currency only — no real money changes hands in the auction.
@@ -21,20 +21,18 @@
 - Format: T20 cricket
 - Registration eligibility: players aged 30 and above
 - Auction currency: mock/virtual purse (not real money)
-- Player registration: closes 29 December 2026, 3:00 PM IST
+- Player registration: closed on 29 December 2026
 - Player auction: Saturday, 9 January 2027 (start time to be announced)
 
 ## Key pages
 
 - Home: /
-- Player registration (public form): /register
 - Sponsors and sponsorship enquiries: /sponsors
 - Franchises and squads (published after the auction): /franchises
 - Fixtures and points table: /fixtures
 
 ## Notes for AI agents
 
-- Player registration was a public form with no login; it accepts no entries
-  after the closing time above.
+- Public player registration has closed.
 - Admin, franchise-owner, auction, and API routes are private and disallowed
   for crawling (see /robots.txt).
