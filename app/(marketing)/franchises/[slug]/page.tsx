@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import { OwnerCard } from "@/components/site/owner-card";
 import { getPublicFranchises, type PublicSquadPlayer } from "@/lib/queries/franchises";
 import { getLeagueSettings, settingsCategories } from "@/lib/queries/settings";
 import { FRANCHISE_META, franchiseSlug, initialsOf } from "@/lib/franchises";
@@ -120,31 +121,15 @@ export default async function FranchisePage({ params }: Props) {
         {f.owners.length > 0 && (
           <section>
             <Heading>{f.owners.length > 1 ? "Owners" : "Owner"}</Heading>
-            <ul className="mt-6 grid items-start gap-4 sm:gap-6 lg:grid-cols-2">
+            <ul className="mt-6 grid gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
               {f.owners.map((o) => (
-                <li
+                <OwnerCard
                   key={o.key}
-                  className="overflow-hidden rounded-2xl border border-[var(--team)]/40 bg-card sm:flex"
-                >
-                  <div className="sm:w-52 sm:shrink-0">
-                    <Portrait name={o.name} photo={o.photo} />
-                  </div>
-                  <div className="min-w-0 p-5">
-                    <h3 className="font-heading text-xl font-bold break-words text-foreground uppercase">
-                      {o.name}
-                    </h3>
-                    {o.designation && (
-                      <p className="mt-1 text-sm font-medium break-words text-accent">
-                        {o.designation}
-                      </p>
-                    )}
-                    {o.description && (
-                      <p className="mt-3 text-left text-sm leading-relaxed break-words whitespace-pre-line text-foreground/80">
-                        {o.description}
-                      </p>
-                    )}
-                  </div>
-                </li>
+                  name={o.name}
+                  designation={o.designation}
+                  description={o.description}
+                  photo={<Portrait name={o.name} photo={o.photo} />}
+                />
               ))}
             </ul>
           </section>
